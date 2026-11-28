@@ -574,6 +574,9 @@ function petFail(msg) {
 }
 document.querySelectorAll("[data-pet-clip]").forEach((b) =>
   b.addEventListener("click", () => petSay(b.dataset.petClip)));
+// служебные команды сцены (растворение/материализация — это не клипы)
+document.querySelectorAll("[data-pet-cmd]").forEach((b) =>
+  b.addEventListener("click", () => petSend({ cmd: "dissolve", dir: b.dataset.petCmd === "dissolve_out" ? "out" : "in" })));
 
 /* ------------------------------------------------------------- settings */
 

@@ -656,6 +656,24 @@ h1 {
   gap: 8px;
   margin-top: 8px;
 }
+/* каталог всех анимаций (на время работы над ними) */
+.pet-catalog {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border);
+}
+.pet-group {
+  margin-bottom: 10px;
+}
+.pet-group-label {
+  font-size: var(--fs-small);
+  color: var(--muted);
+  margin-bottom: 2px;
+}
+.pet-group .pet-actions2 {
+  margin-top: 4px;
+  gap: 6px;
+}
 
 /* ------------------------------------------------------------ плашка-уведомление */
 

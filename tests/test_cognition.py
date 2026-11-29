@@ -157,6 +157,14 @@ class TestPipeline(unittest.TestCase):
         self.assertIn("⚠", result.answer)
         self.assertEqual(result.confidence, "unverified")
 
+    def test_partial_grounding_warns_about_unsupported_numbers(self):
+        chat = stub_chat(["У тебя 5 проектов, завершено 8 задач."])
+        core = CognitiveCore(chat_fn=chat, memory=FakeMemory([{"text": "у меня 5 проектов", "status": "подтверждено"}]))
+        result = core.answer("сколько у меня проектов?")
+        self.assertEqual(result.confidence, "partial")
+        self.assertIn("не подтверждена", result.answer)
+        self.assertIn("8", result.answer)
+
     def test_supported_answer_stays_clean(self):
         memory = FakeMemory([{"text": "у меня 5 проектов",
                               "status": "ПОДТВЕРЖДЕНО ОФИЦИАЛЬНЫМ ИСТОЧНИКОМ"}])

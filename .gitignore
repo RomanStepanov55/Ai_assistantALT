@@ -18,6 +18,7 @@ tools/auto_generated/
 artifacts/
 
 # Local debug frames and ad-hoc logs (kept on disk, not in git)
+debug_frames/
 *.tmp
 
 # Alontito 2.0 agent state: never committed

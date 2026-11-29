@@ -315,9 +315,9 @@ class CognitiveCore:
         # ---- grounding: point numbers at sources ------------------------
         g = grounding_check(text, answer, rec["facts"], rec["lessons"])
         confidence = g.confidence
-        if confidence == "unverified":
-            answer += ("\n\n⚠ Числа в ответе не подтверждаются памятью — "
-                       "проверь их, прежде чем полагаться.")
+        if confidence in ("unverified", "partial") and g.unsupported:
+            answer += ("\n\n⚠ Часть чисел в ответе не подтверждена источниками "
+                       "памяти или вопроса: " + ", ".join(g.unsupported[:8]) + ".")
         return CognitionResult(answer=answer.strip(), effort=effort,
                                subtasks=subtasks, plan=plan, reviews=reviews,
                                grounding=g.to_dict(), confidence=confidence,

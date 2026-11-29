@@ -785,10 +785,13 @@ async function init() {
   };
   const source = {};
   // Клипы, которые всегда берём процедурными: запечённые версии прошли ревью
-  // пользователя 28.11 и признаны хуже (wave - кисть в капюшоне и ладонь от
+  // пользователя 28-29.11 и признаны хуже (wave - кисть в капюшоне и ладонь от
   // зрителя, nod - качание вместо кивка, dance - ливитация, backflip - прыжок
-  // без вращения, laugh - без смеха, idea - без жеста). Остальные - glb.
-  const PROCEDURAL_OVERRIDE = new Set(['wave', 'nod', 'dance', 'backflip', 'laugh', 'idea']);
+  // без вращения, laugh - без смеха, idea - без жеста; 29.11: sit_idle/fall/land
+  // в GLB слишком мелкие - «сесть» это лёгкий присед, «падать» - спотыкание).
+  // Остальные - glb.
+  const PROCEDURAL_OVERRIDE = new Set(['wave', 'nod', 'dance', 'backflip', 'laugh', 'idea',
+                                       'sit_idle', 'fall', 'land']);
   for (const [name, def] of Object.entries(ANIM.clips)) {
     const b = PROCEDURAL_OVERRIDE.has(name) ? null : baked[name];
     const st = b ? bakedStats(b) : null;

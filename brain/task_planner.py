@@ -1,28 +1,8 @@
 #!/usr/bin/env python3
-"""
-TaskPlanner v5 — универсальный планировщик задач для Alontito.
-
-Один и тот же мозг (NeuroLab + SkillAutonomy) работает с любой задачей
-агента: саморазвитие, память, навыки, автоматизации, знания, рутина.
-Планировщик:
-  - разбивает цель на шаги;
-  - переиспользует уроки из LessonRegistry (параметры прошлых успешных
-    экспериментов переносятся на похожие задачи — это и есть "кругозор");
-  - каждый шаг прогоняется через ту же петлю: выбрать -> выполнить -> замерить -> записать.
-
-С пивота 2026-11-27 игровых доменов нет: агент не играет. Словарь доменов —
-только агентская работа.
-
-Пример:
-    tp = TaskPlanner()
-    task = tp.plan("навести порядок в памяти")
-    while not task.done:
-        step = tp.next_step(task)
-        ... выполнить step ...
-        tp.finish_step(task, success=True, reward=0.8)
-"""
+"""Task planner with explicit per-step outcomes and cautious lesson reuse."""
 from __future__ import annotations
 
+import re
 import time
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional
@@ -34,6 +14,7 @@ class Step:
     params: Dict = field(default_factory=dict)
     done: bool = False
     success: Optional[bool] = None
+    reward: Optional[float] = None
 
 
 @dataclass
@@ -50,20 +31,30 @@ class Task:
     def progress(self) -> float:
         return sum(1 for s in self.steps if s.done) / max(len(self.steps), 1)
 
+    @property
+    def success_rate(self) -> Optional[float]:
+        completed = [s for s in self.steps if s.done]
+        if not completed:
+            return None
+        return sum(bool(s.success) for s in completed) / len(completed)
+
+    @property
+    def mean_reward(self) -> Optional[float]:
+        rewards = [s.reward for s in self.steps if s.done and s.reward is not None]
+        return sum(rewards) / len(rewards) if rewards else None
+
 
 class TaskPlanner:
     KEYWORDS = {
-        # агентская работа (пивот 2026-11-27)
-        ("памят", "факт", "знан"):      ["collect", "consolidate", "verify", "prune"],
+        ("памят", "факт", "знан"): ["collect", "consolidate", "verify", "prune"],
         ("напомин", "автомат", "рутин"): ["observe", "propose", "measure", "adopt"],
         ("навык", "skill", "инструмент"): ["measure", "synthesize", "test", "register"],
         ("ответ", " чат", "качеств", "одобрен"): ["collect", "review", "revise", "measure"],
         ("саморазвит", "эксперимент", "улучш"): ["measure", "propose", "test", "adopt"],
         ("учеб", "learn", "обучен", "датасет"): ["warmup", "train", "test", "reflect"],
         ("файл", "file", "папк", "документ"): ["scan", "plan_changes", "apply", "verify"],
-        # общая дисциплина «тренировка» (саморазвитие как упражнение)
-        ("сил", "strength", "кач"):     ["observe", "train", "measure", "reflect"],
-        ("тренир", "практ"):            ["warmup", "train", "test", "reflect"],
+        ("сил", "strength", "кач"): ["observe", "train", "measure", "reflect"],
+        ("тренир", "практ"): ["warmup", "train", "test", "reflect"],
     }
     DEFAULT_STEPS = ["observe", "act", "measure", "reflect"]
 
@@ -77,20 +68,38 @@ class TaskPlanner:
                 return list(steps)
         return list(self.DEFAULT_STEPS)
 
+    @staticmethod
+    def _tokens(text: str) -> set:
+        return set(re.findall(r"[a-zа-яё]{3,}", text.lower()))
+
     def _reuse_params(self, goal: str) -> Dict:
-        """Перенос параметров лучшего похожего урока с вердиктом 'better'."""
-        g = goal.lower()
-        best, best_key = {}, 0
+        """Reuse only 'better' lessons with relevant goal/name/domain overlap.
+
+        Legacy registries without a goal retain a narrow parameter-key fallback.
+        """
+        goal_tokens = self._tokens(goal)
+        best_params, best_score = {}, 0.0
         for lesson in self.lessons:
             if lesson.get("verdict") != "better":
                 continue
             params = lesson.get("params") or {}
             if not params:
                 continue
-            hits = sum(1 for k in params if str(k).lower() in g)
-            if hits > best_key:
-                best, best_key = params, hits
-        return dict(best)
+            source_text = " ".join(str(lesson.get(k) or "")
+                                  for k in ("goal", "name", "domain", "task"))
+            lesson_tokens = self._tokens(source_text)
+            if lesson_tokens:
+                overlap = len(goal_tokens & lesson_tokens)
+                score = overlap / max(len(goal_tokens | lesson_tokens), 1)
+            else:
+                # Compatibility with older records: require an explicit
+                # parameter name to occur in the request, rather than blindly
+                # transferring an unrelated lesson.
+                score = 0.05 if any(str(k).lower() in goal.lower()
+                                    for k in params) else 0.0
+            if score > best_score:
+                best_params, best_score = params, score
+        return dict(best_params) if best_score >= 0.05 else {}
 
     def plan(self, goal: str) -> Task:
         steps = [Step(name=s) for s in self._match_steps(goal)]
@@ -100,20 +109,26 @@ class TaskPlanner:
         return Task(goal=goal, steps=steps)
 
     def next_step(self, task: Task) -> Optional[Step]:
-        for s in task.steps:
-            if not s.done:
-                return s
-        return None
+        return next((s for s in task.steps if not s.done), None)
 
     def finish_step(self, task: Task, success: bool, reward: float = 0.5) -> Step:
         step = self.next_step(task)
         if step is None:
             raise RuntimeError("Task is already done")
+        if not isinstance(success, bool):
+            raise TypeError("success must be bool")
+        if not isinstance(reward, (int, float)) or not 0.0 <= reward <= 1.0:
+            raise ValueError("reward must be between 0 and 1")
         step.done = True
         step.success = success
+        step.reward = float(reward)
         return step
 
     def summary(self, task: Task) -> str:
         mark = lambda s: "✔" if s.done and s.success else ("✖" if s.done else "…")
-        return f"Задача: {task.goal} ({task.progress:.0%})\n" + "\n".join(
-            f" {mark(s)} {s.name}" for s in task.steps)
+        lines = [f" {mark(s)} {s.name}" for s in task.steps]
+        if task.done:
+            lines.append(f"Итог успеха: {task.success_rate:.0%}")
+            if task.mean_reward is not None:
+                lines.append(f"Средняя награда: {task.mean_reward:.2f}")
+        return f"Задача: {task.goal} ({task.progress:.0%})\n" + "\n".join(lines)

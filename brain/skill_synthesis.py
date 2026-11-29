@@ -1,4 +1,4 @@
-"""Skill synthesis: the agent writes its own tools, guarded by construction.
+"""Skill proposals: generated code remains inert pending isolated execution.
 
 This is how Alontito grows abilities WITHOUT a human writing code and
 WITHOUT a third-party runtime model: the OWN brain drafts a tool, and the
@@ -15,8 +15,7 @@ draft is only allowed to exist after three independent gates:
                     never auto-loaded.
 
 The validator here is canonical; brain/opus_local_core.py re-exports it.
-Generated tools run in-process AFTER the AST gate - the same trust level the
-Omni lab already had, minus the third-party requests dependency.
+AST validation is only a preflight check, NOT a sandbox. Runtime execution and auto-registration are disabled pending a real isolation boundary.
 """
 from __future__ import annotations
 
@@ -108,27 +107,15 @@ class SkillSynthesizer:
         self.manifest = self.dir / "manifest.json"
         self.test_timeout = test_timeout
         self.registered: Dict[str, Callable] = {}
-        self._load_existing()
+        # Generated modules are deliberately not auto-loaded; AST is not a sandbox.
 
     # ------------------------------------------------------------- registry
     def _load_existing(self) -> None:
-        for file_path in sorted(self.dir.glob("*.py")):
-            self._load_file(file_path)
+        """No generated modules are loaded until isolated execution is available."""
+        return
 
     def _load_file(self, path: Path) -> bool:
-        """Load a file only if the AST gate passes it right now."""
-        try:
-            code = path.read_text(encoding="utf-8")
-            validate_code(code)
-            spec = importlib.util.spec_from_file_location(path.stem, str(path))
-            if spec and spec.loader:
-                mod = importlib.util.module_from_spec(spec)
-                spec.loader.exec_module(mod)
-                if hasattr(mod, "run") and callable(mod.run):
-                    self.registered[path.stem] = mod.run
-                    return True
-        except Exception:
-            pass
+        """Refuse in-process loading of generated code."""
         return False
 
     def _read_manifest(self) -> Dict[str, Any]:
@@ -160,6 +147,7 @@ class SkillSynthesizer:
         safe_name = "".join(c for c in name if c.isalnum() or c == "_").lower()
         if not safe_name:
             return False, "Некорректное имя навыка."
+        return False, "Создание навыков временно отключено: изоляция исполнения не реализована; AST не является песочницей."
         if chat_fn is None:
             return False, "свой мозг не подключён: синтез навыков требует модель"
         if safe_name in self.registered:
@@ -227,27 +215,5 @@ class SkillSynthesizer:
 
     # ------------------------------------------------------------- smoke test
     def _smoke_test(self, path: Path) -> Tuple[bool, str]:
-        """run({}) must finish inside the timeout and return a dict."""
-        box: Dict[str, Any] = {}
-
-        def target():
-            try:
-                code = path.read_text(encoding="utf-8")
-                validate_code(code)
-                spec = importlib.util.spec_from_file_location(path.stem, str(path))
-                mod = importlib.util.module_from_spec(spec)
-                spec.loader.exec_module(mod)
-                box["result"] = mod.run({})
-            except Exception as exc:                        # noqa: BLE001
-                box["error"] = str(exc)
-
-        worker = threading.Thread(target=target, daemon=True)
-        worker.start()
-        worker.join(self.test_timeout)
-        if worker.is_alive():
-            return False, "завис (превышен таймаут)"
-        if "error" in box:
-            return False, box["error"][:200]
-        if not isinstance(box.get("result"), dict):
-            return False, "run({}) вернул не dict"
-        return True, ""
+        """Execution disabled until a separately isolated worker is implemented."""
+        return False, "исполнение сгенерированного кода отключено"

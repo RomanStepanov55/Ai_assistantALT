@@ -201,34 +201,31 @@
       </section>
 
       <section id="tab-pet" class="page" aria-labelledby="h-pet">
-        <div class="title-row">
+        <div class="title-row pet-head">
           <div class="title-text">
             <h1 id="h-pet">Алонтито 3D</h1>
             <p class="page-sub">Персонаж живой: тыкни, погладь, потяни в сторону — отзовётся. Заскучает — потянется или задремлет. На телефоне — лёгкий режим без портала.</p>
           </div>
           <div class="title-tools">
-            <button class="btn" data-pet-clip="wave">Привет</button>
-            <button class="btn" data-pet-clip="nod">Кивнуть</button>
-            <button class="btn" data-pet-clip="dance">Танец</button>
-            <button class="btn" data-pet-clip="backflip">Флип</button>
-            <button class="btn" data-pet-clip="laugh">Смех</button>
-            <button class="btn" data-pet-clip="idea">Идея</button>
-            <button class="btn" data-pet-clip="sleepy">Сон</button>
+            <button class="btn" data-pet-clip="wave" title="wave">Привет</button>
+            <button class="btn" data-pet-clip="nod" title="nod">Кивнуть</button>
+            <button class="btn" data-pet-clip="dance" title="dance">Танец</button>
+            <button class="btn" data-pet-clip="backflip" title="backflip">Флип</button>
+            <button class="btn" data-pet-clip="laugh" title="laugh">Смех</button>
+            <button class="btn" data-pet-clip="idea" title="idea">Идея</button>
+            <button class="btn" data-pet-clip="sleepy" title="sleepy">Сон</button>
+            <button class="btn" id="pet-src" title="Переключить источник анимаций: авторские / запечённые из модели">Анимации: авторские</button>
           </div>
         </div>
-        <div class="pet-actions2">
-          <button class="btn" data-pet-clip="stretch">Растяжка</button>
-          <button class="btn" data-pet-clip="yawn">Зевок</button>
-          <button class="btn" data-pet-clip="dab">Дэб</button>
-          <button class="btn" data-pet-clip="peek">Подгляди</button>
-          <button class="btn" data-pet-clip="headbang">Хедбэнг</button>
-          <button class="btn" data-pet-clip="moonwalk">Мунволк</button>
-          <button class="btn" data-pet-clip="shrug">Плечи</button>
-          <button class="btn" data-pet-clip="facepalm">Фейспалм</button>
-          <button class="btn" data-pet-clip="spin_360">Крутись</button>
+        <div class="pet-stage">
+          <div class="pet-frame-wrap">
+            <iframe id="pet-frame" class="pet-frame" src="/pet?char=/pet/asset/character.glb&fps=45&mode=web"
+                    title="3D-персонаж Алонтито"></iframe>
+            <div class="pet-load" id="pet-load">Персонаж загружается…</div>
+          </div>
         </div>
-
-        <div class="pet-catalog">
+        <div class="pet-catalog" id="pet-catalog">
+          <div class="pet-catalog-note">Все анимации — на время работы над ними. Имя клипа — в подсказке при наведении.</div>
           <div class="pet-group">
             <div class="pet-group-label">Эмоции</div>
             <div class="pet-actions2">
@@ -266,7 +263,8 @@
               <button class="btn" data-pet-clip="backflip" title="backflip">Флип</button>
               <button class="btn" data-pet-clip="spin_360" title="spin_360">Крутись</button>
               <button class="btn" data-pet-clip="moonwalk" title="moonwalk">Мунволк</button>
-              <button class="btn" data-pet-clip="headbang" title="headbang">Хедбэнг</button>
+              <button class="btn" data-pet-clip="headbang" title="headbang">Йоу</button>
+              <button class="btn" data-pet-clip="dance" title="dance">Танец</button>
               <button class="btn" data-pet-clip="walk" title="walk">Шагать</button>
               <button class="btn" data-pet-clip="run" title="run">Бег</button>
               <button class="btn" data-pet-clip="tiptoe" title="tiptoe">На цыпочках</button>
@@ -282,12 +280,12 @@
               <button class="btn" data-pet-clip="sleepy" title="sleepy">Сон</button>
               <button class="btn" data-pet-clip="think" title="think">Думает</button>
               <button class="btn" data-pet-clip="idea" title="idea">Идея</button>
+              <button class="btn" data-pet-clip="laugh" title="laugh">Смех</button>
               <button class="btn" data-pet-clip="stretch" title="stretch">Растяжка</button>
               <button class="btn" data-pet-clip="yawn" title="yawn">Зевок</button>
               <button class="btn" data-pet-clip="peek" title="peek">Подгляди</button>
               <button class="btn" data-pet-clip="sneeze" title="sneeze">Чихает</button>
               <button class="btn" data-pet-clip="cough" title="cough">Кашляет</button>
-              <button class="btn" data-pet-clip="laugh" title="laugh">Смех</button>
               <button class="btn" data-pet-clip="activity_coding" title="activity_coding">Кодит</button>
               <button class="btn" data-pet-clip="activity_rubik" title="activity_rubik">Кубик</button>
             </div>
@@ -296,20 +294,15 @@
             <div class="pet-group-label">Спецэффекты и служебные</div>
             <div class="pet-actions2">
               <button class="btn" data-pet-clip="disintegrate" title="disintegrate">Раствориться</button>
-              <button class="btn" data-pet-cmd="dissolve_in" title="появиться">Появиться</button>
               <button class="btn" data-pet-clip="drag_panic" title="drag_panic">Паника (висит)</button>
               <button class="btn" data-pet-clip="drag_drop" title="drag_drop">Приземлился</button>
               <button class="btn" data-pet-clip="portal_reach_in" title="portal_reach_in">Тянется к порталу</button>
               <button class="btn" data-pet-clip="portal_eat_drink" title="portal_eat_drink">Угощение</button>
+              <button class="btn" data-pet-cmd="dissolve_in" title="появиться">Появиться</button>
             </div>
           </div>
         </div>
-        <div class="pet-frame-wrap">
-          <iframe id="pet-frame" class="pet-frame" src="/pet?char=/pet/asset/character.glb&fps=45&mode=web"
-                  title="3D-персонаж Алонтито" loading="lazy"></iframe>
-        </div>
       </section>
-
       <section id="tab-settings" class="page" aria-labelledby="h-settings">
         <div class="title-row">
           <div class="title-text">

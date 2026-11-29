@@ -769,31 +769,22 @@ async function init() {
   });
   charOffset.add(charRoot);
 
-  // клипы: настоящие из .glb имеют приоритет, остальные — процедурные.
-  // Статичные позы из старого экспорта (1 канал, ~1с, без ключей) игнорируем:
-  // они убивают живую анимацию — персонаж навсегда застывает в T-позе.
-  // Настоящая запечённая анимация = много каналов (≥3) и не единственный кадр.
+  // клипы: два источника, выбор — параметром ?src= сцены.
+  //   own (по умолчанию) — авторские процедурные из animations.json: они прошли
+  //     ревью пользователя 28–29.11 и именно их он правил и одобрял;
+  //   glb — запечённые в модель (для сравнения, кнопка «Анимации: …» в приложении).
+  // Статичные позы из старого экспорта (1 трек, ~1с) не берутся никогда: они
+  // убивают живую анимацию — персонаж застывает в T-позе.
   mixer = new THREE.AnimationMixer(charRoot);
   const baked = {}; (chGltf.animations || []).forEach((a) => { baked[a.name.toLowerCase()] = a; });
-  const bakedStats = (anim) => {
-    let d = 0;
-    for (const s of (anim.samplers || [])) {
-      const acc = chGltf.accessors[s.input];
-      d = Math.max(d, (acc && acc.max ? acc.max[0] : 0));
-    }
-    return { dur: d, channels: (anim.channels || []).length };
-  };
+  // THREE.AnimationClip хранит треки в .tracks и длину в .duration (полей
+  // samplers/channels у него нет — это форма glTF-JSON, по ней проверка
+  // всегда давала 0 каналов и тихо отправляла всё в процедурные).
+  const bakedStats = (anim) => ({ dur: anim.duration || 0, channels: (anim.tracks || []).length });
+  const CLIP_SOURCE = Q.get('src') === 'glb' ? 'glb' : 'own';
   const source = {};
-  // Клипы, которые всегда берём процедурными: запечённые версии прошли ревью
-  // пользователя 28-29.11 и признаны хуже (wave - кисть в капюшоне и ладонь от
-  // зрителя, nod - качание вместо кивка, dance - ливитация, backflip - прыжок
-  // без вращения, laugh - без смеха, idea - без жеста; 29.11: sit_idle/fall/land
-  // в GLB слишком мелкие - «сесть» это лёгкий присед, «падать» - спотыкание).
-  // Остальные - glb.
-  const PROCEDURAL_OVERRIDE = new Set(['wave', 'nod', 'dance', 'backflip', 'laugh', 'idea',
-                                       'sit_idle', 'fall', 'land']);
   for (const [name, def] of Object.entries(ANIM.clips)) {
-    const b = PROCEDURAL_OVERRIDE.has(name) ? null : baked[name];
+    const b = CLIP_SOURCE === 'glb' ? baked[name] : null;
     const st = b ? bakedStats(b) : null;
     if (b && st.channels >= 3 && st.dur > 0.3) { clips[name] = b; source[name] = 'glb'; }
     else { clips[name] = bakeClip(name, def); source[name] = 'procedural'; }

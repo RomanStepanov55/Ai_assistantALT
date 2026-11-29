@@ -532,6 +532,20 @@ async function loadJournal() {
 
 /* ------------------------------------------------------------------ pet */
 
+// Источник анимаций: "own" — авторские (прошли ревью 28–29.11, по умолчанию),
+// "glb" — запечённые в модель, оставлены для сравнения. Переключатель на экране.
+const PET_SRC_KEY = "alontito_pet_src";
+function petStore(key, val) {
+  try {
+    if (val === undefined) return localStorage.getItem(key);
+    localStorage.setItem(key, val);
+  } catch (e) { return null; }
+}
+function petFrameSrc() {
+  return "/pet?char=/pet/asset/character.glb&fps=45&mode=web" +
+    (petStore(PET_SRC_KEY) === "glb" ? "&src=glb" : "");
+}
+
 function petSend(msg) {
   const frame = $("pet-frame");
   if (frame && frame.contentWindow) {
@@ -551,12 +565,35 @@ function petIntro() {
   petSend({ cmd: "face", deg: 0 });
   petSend({ cmd: "dissolve", dir: "in" });
 }
+
+// Состояние сцены — словами, а не молчаливым тёмным боксом: пока сцена не
+// ответила «ready», показываем загрузку; слишком долгая пауза — честно о ней.
+let petReadySeen = false;
+function petSetLoad(text) {
+  const el = $("pet-load");
+  if (!el) return;
+  el.textContent = text;
+  el.hidden = !text;
+}
+function petWatchReload() {
+  petReadySeen = false;
+  petSetLoad("Персонаж загружается…");
+  setTimeout(() => {
+    if (!petReadySeen) petSetLoad("Персонаж всё ещё загружается — модель тяжёлая, ещё немного…");
+  }, 8000);
+  setTimeout(() => {
+    if (!petReadySeen) {
+      petSetLoad("Сцена не ответила. Перезагрузи страницу (F5) — и проверь, что сервер запущен.");
+    }
+  }, 25000);
+}
+
 window.addEventListener("message", (e) => {
   const d = e.data;
   if (!d || !d.pet) return;
   try {
     const msg = JSON.parse(d.pet);
-    if (msg.ev === "ready") setTimeout(petIntro, 150);
+    if (msg.ev === "ready") { petReadySeen = true; petSetLoad(""); setTimeout(petIntro, 150); }
     else if (msg.ev === "error") petFail(String(msg.msg || "").slice(0, 180));
   } catch (err) {}
 });
@@ -566,6 +603,7 @@ function petFail(msg) {
   const wrap = document.querySelector(".pet-frame-wrap");
   if (!wrap || wrap.dataset.petFail) return;
   wrap.dataset.petFail = "1";
+  petSetLoad("");
   const note = document.createElement("div");
   note.className = "pet-fail";
   note.textContent = "Персонаж не смог запуститься в этом браузере: " +
@@ -577,6 +615,32 @@ document.querySelectorAll("[data-pet-clip]").forEach((b) =>
 // служебные команды сцены (растворение/материализация — это не клипы)
 document.querySelectorAll("[data-pet-cmd]").forEach((b) =>
   b.addEventListener("click", () => petSend({ cmd: "dissolve", dir: b.dataset.petCmd === "dissolve_out" ? "out" : "in" })));
+
+// переключатель источника анимаций: перезагружает сцену с другим набором
+const petSrcBtn = $("pet-src");
+function petRenderSrc() {
+  if (petSrcBtn) {
+    petSrcBtn.textContent = petStore(PET_SRC_KEY) === "glb" ? "Анимации: из модели" : "Анимации: авторские";
+  }
+}
+if (petSrcBtn) {
+  petSrcBtn.addEventListener("click", () => {
+    petStore(PET_SRC_KEY, petStore(PET_SRC_KEY) === "glb" ? "own" : "glb");
+    petRenderSrc();
+    const wrap = document.querySelector(".pet-frame-wrap");
+    if (wrap) delete wrap.dataset.petFail;
+    document.querySelectorAll(".pet-fail").forEach((n) => n.remove());
+    petWatchReload();
+    $("pet-frame").src = petFrameSrc();
+  });
+}
+petRenderSrc();
+(function petBoot() {
+  const frame = $("pet-frame");
+  const want = petFrameSrc();
+  if (frame && frame.getAttribute("src") !== want) frame.src = want;   // сохранённый выбор
+  petWatchReload();
+})();
 
 /* ------------------------------------------------------------- settings */
 

@@ -1033,11 +1033,24 @@ def journal_tail(n: int) -> list:
 # Entry
 # --------------------------------------------------------------------------
 
+class QuietServer(ThreadingHTTPServer):
+    """ThreadingHTTPServer, который не захламляет лог обрывами соединений:
+    на Windows брошенный клиент даёт ConnectionAbortedError в потоке
+    обработки — это штатный шум, а не ошибка сервера."""
+
+    def handle_error(self, request, client_address):
+        import sys
+        exc_type = sys.exc_info()[0]
+        if exc_type in (ConnectionAbortedError, ConnectionResetError, BrokenPipeError):
+            return
+        super().handle_error(request, client_address)
+
+
 def main():
     AGENT.bind()
     threading.Thread(target=background_tasks, daemon=True).start()
     host, port = CFG.get("host", "0.0.0.0"), int(CFG.get("port", 8787))
-    httpd = ThreadingHTTPServer((host, port), PultHandler)
+    httpd = QuietServer((host, port), PultHandler)
     lan = host not in ("127.0.0.1", "localhost")
     print("=" * 62)
     print("   ALONTITO · приложение агента  (0 зависимостей)")

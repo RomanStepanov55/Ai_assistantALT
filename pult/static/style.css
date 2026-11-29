@@ -244,7 +244,16 @@ svg {
   height: calc(100dvh - var(--topbar-h) - 2 * var(--pad));
 }
 
-#tab-pet.page.active { display: flex; flex-direction: column; min-height: 60vh; }
+/* экран персонажа: сцена слева заполняет экран, каталог анимаций справа
+   прокручивается сам — персонаж никогда не уезжает под кнопки */
+#tab-pet.page.active {
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(300px, 0.9fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: var(--gap);
+  height: calc(100vh - var(--topbar-h) - 2 * var(--pad));
+  height: calc(100dvh - var(--topbar-h) - 2 * var(--pad));
+}
 
 /* ---------------------------------------------------------- заголовок */
 
@@ -617,11 +626,16 @@ h1 {
 
 /* ----------------------------------------------------------- персонаж 3D */
 
+.pet-head { grid-column: 1 / -1; }
+.pet-stage {
+  grid-column: 1;
+  grid-row: 2;
+  min-height: 0;
+}
 .pet-frame-wrap {
   position: relative;
-  flex: 1;
+  height: 100%;
   min-height: 320px;
-  margin-top: var(--gap);
   border: 1px solid var(--border);
   border-radius: var(--radius-card);
   background: var(--raised);
@@ -634,7 +648,9 @@ h1 {
   min-height: 320px;
   border: 0;
 }
-/* честный отказ вместо молчаливой тёмной пустоты (нет WebGL и т.п.) */
+/* состояния сцены поверх фрейма: загрузка и честный отказ (нет WebGL и т.п.) —
+   вместо молчаливого тёмного бокса */
+.pet-load,
 .pet-fail {
   position: absolute;
   inset: 0;
@@ -649,30 +665,49 @@ h1 {
   font-size: var(--fs-small);
   line-height: 1.5;
 }
-/* вторая строка команд персонажу */
+.pet-load[hidden] { display: none; }
+
+/* каталог всех анимаций (на время работы над ними): прокручивается сам */
+.pet-catalog {
+  grid-column: 2;
+  grid-row: 2;
+  min-height: 0;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+.pet-catalog-note {
+  margin-bottom: 10px;
+  font-size: var(--fs-small);
+  line-height: 1.5;
+  color: var(--muted);
+}
+.pet-group { margin-bottom: 12px; }
+.pet-group-label {
+  margin-bottom: 4px;
+  font-size: var(--fs-small);
+  color: var(--muted);
+}
 .pet-actions2 {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 8px;
-}
-/* каталог всех анимаций (на время работы над ними) */
-.pet-catalog {
-  margin-top: 12px;
-  padding-top: 10px;
-  border-top: 1px solid var(--border);
-}
-.pet-group {
-  margin-bottom: 10px;
-}
-.pet-group-label {
-  font-size: var(--fs-small);
-  color: var(--muted);
-  margin-bottom: 2px;
-}
-.pet-group .pet-actions2 {
-  margin-top: 4px;
   gap: 6px;
+}
+
+@media (max-width: 900px) {
+  #tab-pet.page.active {
+    display: flex;
+    flex-direction: column;
+    height: auto;
+  }
+  .pet-stage {
+    flex: none;
+    height: min(52vh, 440px);
+    min-height: 300px;
+  }
+  .pet-catalog {
+    overflow: visible;
+    padding-right: 0;
+  }
 }
 
 /* ------------------------------------------------------------ плашка-уведомление */

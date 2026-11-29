@@ -1,18 +1,8 @@
 """Skill proposals: generated code remains inert pending isolated execution.
 
-This is how Alontito grows abilities WITHOUT a human writing code and
-WITHOUT a third-party runtime model: the OWN brain drafts a tool, and the
-draft is only allowed to exist after three independent gates:
-
-  1. AST gate     - SafeToolValidator allows ONLY pure computation modules
-                    (math, json, re, ...) and rejects dangerous calls
-                    (open, eval, exec, system, ...) before any execution.
-  2. Runtime gate - the module must expose run(params) -> dict and survive a
-                    smoke call with a timeout watchdog; a hung or crashing
-                    tool is rejected, not registered.
-  3. Registry     - every accepted tool is recorded with provenance (task,
-                    test result) in manifest.json; unregistered files are
-                    never auto-loaded.
+This module currently supports proposal parsing and static preflight validation only.
+Generated Python is deliberately not executed or registered until a genuinely
+isolated worker has been designed and verified.
 
 The validator here is canonical; brain/opus_local_core.py re-exports it.
 AST validation is only a preflight check, NOT a sandbox. Runtime execution and auto-registration are disabled pending a real isolation boundary.

@@ -87,7 +87,7 @@ def extract_code(raw: str) -> str:
 
 
 class SkillSynthesizer:
-    """Create, test, register and load self-made tools."""
+    """Keep proposals inert until isolated execution is available."""
 
     def __init__(self, tools_dir: Optional[str] = None,
                  test_timeout: float = 5.0):
@@ -138,48 +138,6 @@ class SkillSynthesizer:
         if not safe_name:
             return False, "Некорректное имя навыка."
         return False, "Создание навыков временно отключено: изоляция исполнения не реализована; AST не является песочницей."
-        if chat_fn is None:
-            return False, "свой мозг не подключён: синтез навыков требует модель"
-        if safe_name in self.registered:
-            return False, f"навык `{safe_name}` уже существует"
-
-        prompt = (
-            f"Напиши чистый Python-модуль для навыка `{safe_name}`.\n"
-            f"Задача: {task}\n"
-            "Требования:\n"
-            "1. Модуль содержит функцию `def run(params: dict) -> dict:`.\n"
-            "2. Только стандартная библиотека: math, json, time, re, statistics, "
-            "datetime, collections, itertools, string, random.\n"
-            "3. ЗАПРЕЩЕНО: os.system, subprocess, ctypes, socket, open, "
-            "eval, exec, сеть, файлы.\n"
-            "4. Функция чистая: считает результат из params и возвращает dict.\n"
-            "5. Верни ТОЛЬКО код внутри блока ```python ... ```.")
-        raw = chat_fn([{"role": "user", "content": prompt}])
-        code = extract_code(raw)
-        try:
-            validate_code(code)
-        except ToolSecurityViolation as exc:
-            return False, f"навык отклонён стражем AST: {exc}"
-        except SyntaxError as exc:
-            return False, f"навык отклонён: синтаксическая ошибка ({exc})"
-
-        path = self.dir / f"{safe_name}.py"
-        path.write_text(code, encoding="utf-8")
-        ok, detail = self._smoke_test(path)
-        if not ok:
-            path.unlink(missing_ok=True)
-            return False, f"навык отклонён автотестом: {detail}"
-
-        if self._load_file(path):
-            manifest = self._read_manifest()
-            manifest[safe_name] = {
-                "task": task[:300], "created": time.strftime("%Y-%m-%d %H:%M"),
-                "tested": True,
-            }
-            self._write_manifest(manifest)
-            return True, f"навык `{safe_name}` создан, проверен и подключён."
-        path.unlink(missing_ok=True)
-        return False, "загрузка после проверки не удалась"
 
     def _write_manifest(self, data: Dict[str, Any]) -> None:
         tmp = self.manifest.with_suffix(".tmp")

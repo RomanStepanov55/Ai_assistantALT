@@ -334,68 +334,17 @@ class OpusLocalCore:
             return result
 
     def create_and_register_tool(self, tool_name: str, task_description: str) -> Tuple[bool, str]:
-        safe_name = "".join(c for c in tool_name if c.isalnum() or c == "_").lower()
-        if not safe_name:
-            return False, "Некорректное имя инструмента."
-
-        prompt = (
-            f"Напиши чистый Python-модуль для инструмента `{safe_name}`.\n"
-            f"Задача: {task_description}\n"
-            "Требования:\n"
-            "1. Модуль должен содержать функцию `def run(params: dict) -> dict:`.\n"
-            "2. Используй только стандартную библиотеку (math, json, time, re, statistics) или разрешённые модули.\n"
-            "3. ЗАПРЕЩЕНО использовать os.system, subprocess, ctypes, pymem, socket, open.\n"
-            "4. Верни ТОЛЬКО код внутри блока ```python ... ```."
-        )
-        raw = self._call_ollama(self._resolve_deep_model(), [
-            {"role": "system", "content": self.SYSTEM_PROMPT},
-            {"role": "user", "content": prompt}
-        ], stream=False)
-
-        code = raw
-        if "```python" in raw:
-            code = raw.split("```python", 1)[1].split("```", 1)[0].strip()
-        elif "```" in raw:
-            code = raw.split("```", 1)[1].split("```", 1)[0].strip()
-
-        try:
-            tree = ast.parse(code)
-            SafeToolValidator().visit(tree)
-            if not any(isinstance(n, ast.FunctionDef) and n.name == "run" for n in tree.body):
-                return False, "Сгенерированный код не содержит обязательную точку входа `run(params)`."
-        except (SyntaxError, ToolSecurityViolation) as sec_err:
-            emit_pet_command("shake_head", emotion="angry")
-            return False, f"Инструмент отклонён защитой AST: {sec_err}"
-
-        tool_file = Path(self.cfg.tools_dir) / f"{safe_name}.py"
-        tool_file.write_text(code, encoding="utf-8")
-
-        loaded = self._load_tool_file(tool_file)
-        if loaded:
-            emit_pet_command("dance", emotion="excited")
-            self.bus.publish("tool_created", {"tool": safe_name, "path": str(tool_file)})
-            return True, f"Инструмент `{safe_name}` успешно создан, проверен и подключён."
-        return False, "Ошибка загрузки модуля после проверки AST."
+        """Generated tool execution is disabled until a proper sandbox exists."""
+        emit_pet_command("shake_head", emotion="angry")
+        return False, "Создание/подключение инструментов временно отключено: AST-проверка не изолирует Python-код."
 
     def _load_tool_file(self, path: Path) -> bool:
-        try:
-            code = path.read_text(encoding="utf-8")
-            tree = ast.parse(code)
-            SafeToolValidator().visit(tree)
-            spec = importlib.util.spec_from_file_location(path.stem, str(path))
-            if spec and spec.loader:
-                mod = importlib.util.module_from_spec(spec)
-                spec.loader.exec_module(mod)
-                if hasattr(mod, "run") and callable(mod.run):
-                    self.registered_tools[path.stem] = mod.run
-                    return True
-        except Exception:
-            pass
+        """Never execute generated modules in the agent process."""
         return False
 
     def _load_existing_tools(self) -> None:
-        for file_path in Path(self.cfg.tools_dir).glob("*.py"):
-            self._load_tool_file(file_path)
+        """Do not auto-load legacy generated Python modules."""
+        return
 
     def export_lesson_to_knowledge_md(self, title: str, summary: str) -> None:
         kp = Path(self.cfg.knowledge_path)

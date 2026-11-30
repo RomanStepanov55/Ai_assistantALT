@@ -124,6 +124,8 @@ class TaskScheduler:
     def assign(self, agent_id: str, capabilities: Iterable[str], *, task_id: Optional[str] = None):
         if not isinstance(agent_id, str) or not agent_id.strip():
             raise ValueError("agent_id must be non-empty")
+        if not isinstance(capabilities, (list, tuple, set, frozenset)):
+            raise ValueError("capabilities must be a sequence")
         capabilities = set(capabilities)
         if any(not isinstance(c, str) or not c.strip() for c in capabilities):
             raise ValueError("capabilities must be non-empty strings")

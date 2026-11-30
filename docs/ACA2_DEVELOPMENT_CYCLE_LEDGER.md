@@ -127,3 +127,11 @@ This ledger records project work cycles as concise decision/outcome/change summa
 - Added execution barrier reporting queued/active work and terminal outcomes. It is eligibility only: it does not advance lifecycle, imply truth, or bypass verification/completion criteria. Empty task sets are not eligible.
 - Added barrier tests for active work, failed dependency propagation, empty scheduler, and wrong lifecycle state.
 - GitHub read-back verification pending; tests have not been executed locally. Scheduler/state/journal transactional integration remains a known limitation.
+
+
+## Cycle 2026-11-30 — verification entry and criteria composition
+
+- Added a guarded entry into VERIFYING based on the scheduler execution barrier. It refuses empty or unfinished task sets and uses a state revision guard; it does not assert truth.
+- Added criteria evaluation composition to reconstruct ingested result summaries and check explicit criteria against EvidenceStore via CompletionManager. Malformed summaries fail closed; evidence is not promoted.
+- Added tests for barrier-to-lifecycle entry, revision conflict, supported/unverified criteria and malformed summaries.
+- GitHub read-back verification pending; tests have not run locally. Reflection/completion transitions and transactional journal integration remain future work.

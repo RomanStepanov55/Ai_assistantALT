@@ -9,8 +9,12 @@ class TestCognitiveStateManager(unittest.TestCase):
 
     def test_snapshot_is_defensive(self):
         snap = self.manager.snapshot()
-        snap.checkpoint.state["mutated"] = True
+        snap.checkpoint.state["mutated"] = {"nested": [1]}
         self.assertNotIn("mutated", self.manager.snapshot().checkpoint.state)
+        self.manager.update_state({"nested": {"items": [1]}})
+        exposed = self.manager.snapshot()
+        exposed.checkpoint.state["nested"]["items"].append(2)
+        self.assertEqual(self.manager.snapshot().checkpoint.state["nested"]["items"], [1]
 
     def test_revision_and_optimistic_conflict(self):
         self.assertEqual(self.manager.update_state({"x": 1}, expected_revision=0), 1)

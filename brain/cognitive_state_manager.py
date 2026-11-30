@@ -50,8 +50,8 @@ class CognitiveStateManager:
         return self._revision
 
     def snapshot(self) -> StateSnapshot:
-        payload = self._checkpoint.to_dict()
-        payload["status"] = self._controller.status.value
+        payload = deepcopy(self._checkpoint.to_dict())
+        payload["status" = self._controller.status.value
         return StateSnapshot(CycleCheckpoint.from_dict(payload), self._revision)
 
     def update_state(self, patch: dict, *, expected_revision: Optional[int] = None) -> int:
@@ -70,7 +70,7 @@ class CognitiveStateManager:
         completed = self._checkpoint.completed_step_ids if completed is None else completed
         pending = self._checkpoint.pending_step_ids if pending is None else pending
         # Reconstruct through the contract validator to reject overlap/invalid values.
-        payload = self._checkpoint.to_dict()
+        payload = deepcopy(self._checkpoint.to_dict())
         payload["completed_step_ids"] = list(completed)
         payload["pending_step_ids"] = list(pending)
         candidate = CycleCheckpoint.from_dict(payload)
@@ -81,7 +81,7 @@ class CognitiveStateManager:
 
     def set_evidence_ids(self, evidence_ids, *, expected_revision: Optional[int] = None) -> int:
         self._check_revision(expected_revision)
-        payload = self._checkpoint.to_dict()
+        payload = deepcopy(self._checkpoint.to_dict())
         payload["evidence_ids"] = list(evidence_ids)
         candidate = CycleCheckpoint.from_dict(payload)
         self._checkpoint.evidence_ids = candidate.evidence_ids

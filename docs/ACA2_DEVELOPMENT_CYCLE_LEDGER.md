@@ -165,3 +165,9 @@ This ledger records project work cycles as concise decision/outcome/change summa
 - Added task registration during PLANNING, capability-based dispatch reservation in DELEGATING, and scheduler start into EXECUTING.
 - External execution is not provided. Sequential state/scheduler writes are not transactional.
 - Tests authored, not run locally.
+
+
+## Cycle 2026-11-30 — read-only consistency diagnostic
+- Added diagnostics comparing state task specs, dispatch records, scheduler snapshot assignment/status and result IDs.
+- Detects missing/extra task records, duplicate dispatch/result entries and assignment/agent mismatches; read-only, no repair or truth inference.
+- Tests authored, not executed.

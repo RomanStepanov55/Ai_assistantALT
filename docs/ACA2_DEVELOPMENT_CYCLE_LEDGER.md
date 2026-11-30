@@ -63,3 +63,11 @@ This ledger records project work cycles as concise decision/outcome/change summa
 - Assignment consumes step/call budget at the reservation boundary; budget rejection leaves task queued. No execution/retry/side effects are performed.
 - Tests and docs added. Source files reread after GitHub writes; tests not run locally.
 - Next: integration protocol and coordinator design, then persistent task state/checkpoint alignment.
+
+
+## Cycle 2026-11-30 — Task scheduler foundation
+
+- Implemented dependency-aware scheduler with task DAG validation, capability matching, priority ordering, explicit assignment/status transitions, bounded 1–5 slots, and assignment-boundary budget consumption.
+- Added failure/cancellation dependency blocking and duplicate-assignment protection. No agents or external actions are executed by this module.
+- Added scheduler tests and foundation documentation. Tests are authored but not run locally; GitHub reread verification follows.
+- Limitations: in-memory assignment state only; no runtime integration or retry policy.

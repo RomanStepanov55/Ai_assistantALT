@@ -171,3 +171,9 @@ This ledger records project work cycles as concise decision/outcome/change summa
 - Added diagnostics comparing state task specs, dispatch records, scheduler snapshot assignment/status and result IDs.
 - Detects missing/extra task records, duplicate dispatch/result entries and assignment/agent mismatches; read-only, no repair or truth inference.
 - Tests authored, not executed.
+
+
+## Cycle 2026-11-30 — consistency diagnostic hardening
+- Extended diagnostics to flag orphan dispatch/result records, malformed scheduler/result records, and result records associated with non-terminal scheduler tasks.
+- Active ASSIGNED/RUNNING status lag remains tolerated; terminal divergence is reported.
+- Added regression tests. GitHub read-back verification pending; tests not executed locally.

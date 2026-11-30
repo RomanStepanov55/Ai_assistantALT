@@ -75,9 +75,9 @@ class LocalEventStore:
 
     def events(self, *, cycle_id: Optional[str] = None) -> list:
         if cycle_id is None:
-            rows = self._db.execute("SELECT seq,cycle_id,event_type,payload,prev_hash,event_hash FROM events ORDER BY seq").fetchall()
+            rows = self._db.execute("SELECT seq,cycle_id,event_type,payload,prev_hash,event_hash FROM events WHERE seq>? ORDER BY seq", (after_seq,)).fetchall()
         else:
-            rows = self._db.execute("SELECT seq,cycle_id,event_type,payload,prev_hash,event_hash FROM events WHERE cycle_id=? ORDER BY seq", (cycle_id,)).fetchall()
+            rows = self._db.execute("SELECT seq,cycle_id,event_type,payload,prev_hash,event_hash FROM events WHERE cycle_id=? AND seq>? ORDER BY seq", (cycle_id, after_seq)).fetchall()
         return [{"seq": r[0], "cycle_id": r[1], "event_type": r[2], "payload": json.loads(r[3]),
                  "prev_hash": r[4], "event_hash": r[5]} for r in rows]
 

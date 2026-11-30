@@ -37,4 +37,5 @@ This ledger records project work cycles as concise decision/outcome/change summa
 - Added tampering/linkage, ordering, filtering, validation and checkpoint tests.
 - Re-read source, test, docs and ledger after writes. Tests were authored but not executed; no application replay/integration is claimed.
 - Caveat: hash chaining detects accidental/unauthorized edits only when the verifier's expected chain is intact; it is not protection against a privileged database editor rewriting the chain.
+- Hardened checkpoint loading to verify the complete journal before accepting a checkpoint; added a tampering-on-load test.
 - Next: recovery/replay contracts and integration seam review, without wiring into runtime yet.

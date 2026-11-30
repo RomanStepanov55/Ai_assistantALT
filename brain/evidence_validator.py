@@ -54,9 +54,9 @@ class EvidenceValidator:
         reasons: List[str] = []
         statuses = [record.status for record in records]
         if now is not None:
-            for record in records:
+            for index, record in enumerate(records):
                 if record.expires_at is not None and record.expires_at <= now:
-                    statuses[records.index(record)] = EvidenceStatus.EXPIRED
+                    statuses[index] = EvidenceStatus.EXPIRED
         if EvidenceStatus.CONTRADICTED in statuses:
             status = EvidenceStatus.CONTRADICTED
             reasons.append("referenced evidence includes a contradicted record")

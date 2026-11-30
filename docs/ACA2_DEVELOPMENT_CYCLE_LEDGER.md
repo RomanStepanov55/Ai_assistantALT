@@ -135,3 +135,11 @@ This ledger records project work cycles as concise decision/outcome/change summa
 - Added criteria evaluation composition to reconstruct ingested result summaries and check explicit criteria against EvidenceStore via CompletionManager. Malformed summaries fail closed; evidence is not promoted.
 - Added tests for barrier-to-lifecycle entry, revision conflict, supported/unverified criteria and malformed summaries.
 - GitHub read-back verification pending; tests have not run locally. Reflection/completion transitions and transactional journal integration remain future work.
+
+
+## Cycle 2026-11-30 — reflection entry seam
+
+- Added a guarded VERIFYING-to-REFLECTING composition that evaluates explicit criteria and records a compact outcome summary, including unresolved criteria and refs.
+- Unresolved criteria are retained as unresolved; reflection is not equivalent to completion. The facade neither promotes evidence nor marks COMPLETED.
+- Added regression tests for met/unmet criteria, lifecycle gate and revision conflict.
+- Tests authored, not run locally; state update and lifecycle transition remain sequential rather than transactional.

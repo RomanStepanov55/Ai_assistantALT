@@ -14,7 +14,7 @@ class TestCognitiveStateManager(unittest.TestCase):
         self.manager.update_state({"nested": {"items": [1]}})
         exposed = self.manager.snapshot()
         exposed.checkpoint.state["nested"]["items"].append(2)
-        self.assertEqual(self.manager.snapshot().checkpoint.state["nested"]["items"], [1]
+        self.assertEqual(self.manager.snapshot().checkpoint.state["nested"]["items"], [1])
 
     def test_revision_and_optimistic_conflict(self):
         self.assertEqual(self.manager.update_state({"x": 1}, expected_revision=0), 1)

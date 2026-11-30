@@ -110,6 +110,7 @@ class LocalEventStore:
         return {"cycle_id": cycle_id, "seq": seq, "payload": json.loads(encoded), "event_hash": event_hash}
 
     def load_checkpoint(self, cycle_id: str) -> Optional[dict]:
+        self.verify()
         row = self._db.execute("SELECT seq,payload,event_hash FROM checkpoints WHERE cycle_id=?", (cycle_id,)).fetchone()
         if row is None:
             return None

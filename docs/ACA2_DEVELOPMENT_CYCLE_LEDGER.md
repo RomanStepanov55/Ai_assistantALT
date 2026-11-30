@@ -159,3 +159,9 @@ This ledger records project work cycles as concise decision/outcome/change summa
 - Kernel fails closed after journal degradation; transition-intent/state/checkpoint ordering limitations documented explicitly.
 - Added tests for checkpointed transitions, invalid-transition degradation, and journal-free operation.
 - Tests authored, not run locally; kernel is not an autonomous task executor.
+
+
+## Cycle 2026-11-30 — CycleTaskFlow composition
+- Added task registration during PLANNING, capability-based dispatch reservation in DELEGATING, and scheduler start into EXECUTING.
+- External execution is not provided. Sequential state/scheduler writes are not transactional.
+- Tests authored, not run locally.

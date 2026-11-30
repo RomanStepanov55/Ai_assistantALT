@@ -183,3 +183,10 @@ This ledger records project work cycles as concise decision/outcome/change summa
 - Added a pure read-only planner mapping structural consistency issues to conservative stop/inspect or quarantine labels with rationale and mandatory review.
 - Unknown issue codes fail conservative to STOP_AND_INSPECT. Planner performs no mutation, retry, execution, or deletion.
 - Added regression tests and documentation; GitHub read-back verification pending, tests not executed locally.
+
+
+## Cycle 2026-11-30 — reconciliation composition boundary
+- Added a read-only facade composing consistency diagnostics and conservative action planning into one structured report.
+- Clean snapshots are explicitly reported as no reconciliation required; conflicts recommend stopping for plan review.
+- The facade performs no mutation, repair, quarantine, retry, execution, or resume.
+- Added regression tests; not run locally. GitHub read-back verification pending.

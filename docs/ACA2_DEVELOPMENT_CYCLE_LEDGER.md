@@ -71,3 +71,11 @@ This ledger records project work cycles as concise decision/outcome/change summa
 - Added failure/cancellation dependency blocking and duplicate-assignment protection. No agents or external actions are executed by this module.
 - Added scheduler tests and foundation documentation. Tests are authored but not run locally; GitHub reread verification follows.
 - Limitations: in-memory assignment state only; no runtime integration or retry policy.
+
+
+## Cycle 2026-11-30 — Agent protocol foundation
+
+- Added declared agent registry with unique IDs, role/capability metadata, enablement and concurrency metadata.
+- Added structured AgentResult boundary validation for identity/task matching, status vocabulary, claims and failure explanations, plus failure normalization.
+- Added protocol tests and docs. No agent execution/model loading or runtime wiring.
+- GitHub reread verification performed; tests remain unexecuted locally.

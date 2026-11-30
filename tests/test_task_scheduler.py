@@ -45,3 +45,8 @@ def test_budget_assignment_boundary():
     s=TaskScheduler([TaskSpec("a","a"),TaskSpec("b","b")],max_slots=2,budget=b)
     s.assign("agent",[])
     with pytest.raises(BudgetExceeded): s.assign("agent",[])
+
+
+def test_invalid_capability_container():
+    s=TaskScheduler([TaskSpec("a","a")])
+    with pytest.raises(ValueError): s.assign("agent","not-a-list")

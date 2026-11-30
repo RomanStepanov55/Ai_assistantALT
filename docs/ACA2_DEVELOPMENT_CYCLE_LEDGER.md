@@ -79,3 +79,11 @@ This ledger records project work cycles as concise decision/outcome/change summa
 - Added structured AgentResult boundary validation for identity/task matching, status vocabulary, claims and failure explanations, plus failure normalization.
 - Added protocol tests and docs. No agent execution/model loading or runtime wiring.
 - GitHub reread verification performed; tests remain unexecuted locally.
+
+
+## Cycle 2026-11-30 — Coordinator registry and routing foundation
+
+- Added declarative coordinator descriptors and deterministic task routing using capability coverage, enablement, priority, and stable ID tie-breaks.
+- Routing failures are explicit; the registry does not dispatch work or execute agent code.
+- Added routing tests and foundation documentation. GitHub reread verification follows; tests are not run locally.
+- Remaining integration work: connect route decisions to scheduler/agent protocol under CycleController and budget/checkpoint governance.

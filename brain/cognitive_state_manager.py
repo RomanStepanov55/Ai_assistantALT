@@ -51,7 +51,7 @@ class CognitiveStateManager:
 
     def snapshot(self) -> StateSnapshot:
         payload = deepcopy(self._checkpoint.to_dict())
-        payload["status" = self._controller.status.value
+        payload["status"] = self._controller.status.value
         return StateSnapshot(CycleCheckpoint.from_dict(payload), self._revision)
 
     def update_state(self, patch: dict, *, expected_revision: Optional[int] = None) -> int:

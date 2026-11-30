@@ -20,3 +20,12 @@ This ledger records project work cycles as concise decision/outcome/change summa
 - Re-read newly created source, test, and documentation files from GitHub after writes.
 - Tests remain unexecuted; no claims of runtime integration or verified passing suite.
 - Continue with: evidence-to-claim relationships, persistent event/checkpoint store, and safe integration seam design.
+
+## Cycle 2026-11-30 — claim evidence validation
+
+- Added deterministic validator for Claim-to-EvidenceStore refs and status aggregation.
+- Missing refs are INCONCLUSIVE; empty evidence is UNVERIFIED; CONTRADICTED/EXPIRED block; all refs SUPPORTED is required for SUPPORTED.
+- Expiry is evaluated against an explicit optional timestamp, keeping tests deterministic.
+- Added validation report summaries for AgentResult claims.
+- Tests and documentation added; files re-read from GitHub. No execution or runtime integration claimed.
+- Next: durable local event/checkpoint persistence and restoration validation.

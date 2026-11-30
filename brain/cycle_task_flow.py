@@ -34,6 +34,7 @@ class CycleTaskFlow:
     def add_tasks(self,tasks):
         if self.state.status!=CycleStatus.PLANNING:
             raise RuntimeError("task registration requires PLANNING")
+        tasks=list(tasks)
         self.scheduler.add_tasks(tasks)
         self.state.update_state({"task_specs":[{"task_id":t.task_id,"description":t.description,
           "dependencies":list(t.dependencies),"required_capabilities":list(t.required_capabilities),

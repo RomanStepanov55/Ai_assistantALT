@@ -71,3 +71,16 @@ class TestLocalEventStore(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+    def test_event_cursor_global_and_cycle_scoped(self):
+        self.store.append("a", "event", {"n": 1})
+        self.store.append("b", "event", {"n": 2})
+        self.store.append("a", "event", {"n": 3})
+        self.assertEqual([e["seq"] for e in self.store.events(after_seq=1)], [2, 3])
+        self.assertEqual([e["seq"] for e in self.store.events(cycle_id="a", after_seq=1)], [3])
+
+    def test_event_cursor_validation(self):
+        with self.assertRaises(ValueError):
+            self.store.events(after_seq=-1)
+        with self.assertRaises(ValueError):
+            self.store.events(cycle_id="", after_seq=0)

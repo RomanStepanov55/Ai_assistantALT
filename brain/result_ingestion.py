@@ -70,6 +70,10 @@ def ingest_agent_result(result: AgentResult, *, state: CognitiveStateManager,
         return IngestionReport(False,result.task_id,result.agent_id,None,
                                ("cycle state agent_results field is invalid",),evidence_report,None,
                                "rejected due to malformed cycle state")
+    if any(isinstance(item,dict) and item.get("task_id")==result.task_id for item in prior):
+        return IngestionReport(False,result.task_id,result.agent_id,None,
+                               ("duplicate task result already recorded",),evidence_report,snap.revision,
+                               "rejected as duplicate; no mutation")
     entry={
         "task_id":result.task_id,"agent_id":result.agent_id,"status":result.status,
         "claims":[{"text":c.text,"evidence_refs":list(c.evidence_refs),"confidence":c.confidence}

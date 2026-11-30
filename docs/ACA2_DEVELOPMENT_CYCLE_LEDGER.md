@@ -177,3 +177,9 @@ This ledger records project work cycles as concise decision/outcome/change summa
 - Extended diagnostics to flag orphan dispatch/result records, malformed scheduler/result records, and result records associated with non-terminal scheduler tasks.
 - Active ASSIGNED/RUNNING status lag remains tolerated; terminal divergence is reported.
 - Added regression tests. GitHub read-back verification pending; tests not executed locally.
+
+
+## Cycle 2026-11-30 — reconciliation planning foundation
+- Added a pure read-only planner mapping structural consistency issues to conservative stop/inspect or quarantine labels with rationale and mandatory review.
+- Unknown issue codes fail conservative to STOP_AND_INSPECT. Planner performs no mutation, retry, execution, or deletion.
+- Added regression tests and documentation; GitHub read-back verification pending, tests not executed locally.

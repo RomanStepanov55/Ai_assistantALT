@@ -19,6 +19,7 @@ def setup():
 def test_plan_dispatch_routes_and_reserves_deterministically():
     c,a,s=setup()
     task=TaskSpec("t","analyse",required_capabilities=("analyse",))
+    s.add_tasks([task])
     result=plan_dispatch(task,coordinators=c,agents=a,scheduler=s)
     assert result.reserved and result.agent_id=="agent-a"
     assert result.assignment.task_id=="t"
@@ -28,6 +29,7 @@ def test_plan_dispatch_routes_and_reserves_deterministically():
 def test_no_coordinator_does_not_assign():
     c=CoordinatorRegistry();a=AgentRegistry();s=AgentScheduler()
     task=TaskSpec("t","task",required_capabilities=("x",))
+    s.add_tasks([task])
     result=plan_dispatch(task,coordinators=c,agents=a,scheduler=s)
     assert not result.reserved and result.route.coordinator_id is None
 
@@ -36,6 +38,7 @@ def test_no_agent_does_not_assign():
     c=CoordinatorRegistry();c.register(CoordinatorDescriptor("c","x",("x",)))
     a=AgentRegistry();s=AgentScheduler()
     task=TaskSpec("t","task",required_capabilities=("x",))
+    s.add_tasks([task])
     result=plan_dispatch(task,coordinators=c,agents=a,scheduler=s)
     assert not result.reserved and "no enabled agent" in result.reason
 

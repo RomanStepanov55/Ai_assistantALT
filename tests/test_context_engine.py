@@ -21,7 +21,7 @@ class TestContextEngine(unittest.TestCase):
     def test_provenance(self):
         result=self.engine.build("query",[ContextItem("a","note",source_ref="source")],token_budget=10)
         self.assertEqual(result["items"][0]["source_ref"],"source")
-    def test_validation(self):
+    def test_zero_item_limit(self):\n        self.assertEqual(self.engine.select("q",[ContextItem("a","text")],token_budget=10,max_items=0),[])\n    def test_validation(self):
         with self.assertRaises(ValueError): self.engine.select("",[],token_budget=1)
         with self.assertRaises(ValueError): self.engine.select("q",[],token_budget=-1)
 

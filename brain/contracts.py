@@ -46,7 +46,7 @@ def _nonempty(value: str, field_name: str) -> str:
 
 
 def _confidence(value: Optional[float]) -> Optional[float]:
-    if value is not None and (not isinstance(value, (int, float)) or not 0 <= value <= 1):
+    if value is not None and (isinstance(value, bool) or not isinstance(value, (int, float)) or not 0 <= value <= 1):
         raise ValueError("confidence must be None or a number in [0, 1]")
     return float(value) if value is not None else None
 
@@ -59,7 +59,9 @@ class Claim:
 
     def __post_init__(self):
         self.text = _nonempty(self.text, "claim text")
-        self.evidence_refs = list(self.evidence_refs)
+        if not isinstance(self.evidence_refs, (list, tuple)) or any(not isinstance(x, str) or not x.strip() for x in self.evidence_refs):
+            raise ValueError("evidence_refs must be a sequence of non-empty strings")
+        self.evidence_refs = [x.strip() for x in self.evidence_refs]
         self.confidence = _confidence(self.confidence)
 
 
@@ -80,7 +82,14 @@ class AgentResult:
         self.agent_id = _nonempty(self.agent_id, "agent_id")
         self.task_id = _nonempty(self.task_id, "task_id")
         self.status = _nonempty(self.status, "status")
+        if not isinstance(self.claims, (list, tuple)):
+            raise ValueError("claims must be a sequence")
         self.claims = [c if isinstance(c, Claim) else Claim(**c) for c in self.claims]
+        for name in ("evidence_refs", "assumptions", "uncertainties", "errors"):
+            value = getattr(self, name)
+            if not isinstance(value, (list, tuple)) or any(not isinstance(x, str) for x in value):
+                raise ValueError(f"{name} must be a sequence of strings")
+            setattr(self, name, list(value))
         self.confidence = _confidence(self.confidence)
 
 
@@ -99,9 +108,14 @@ class EvidenceRecord:
         self.source = _nonempty(self.source, "source")
         if not isinstance(self.status, EvidenceStatus):
             self.status = EvidenceStatus(self.status)
+        for name, value in (("captured_at", self.captured_at), ("expires_at", self.expires_at)):
+            if value is not None and (isinstance(value, bool) or not isinstance(value, (int, float)) or value < 0):
+                raise ValueError(f"{name} must be a non-negative number or None")
         if self.expires_at is not None and self.captured_at is not None:
             if self.expires_at < self.captured_at:
                 raise ValueError("expires_at must not precede captured_at")
+        if not isinstance(self.metadata, dict):
+            raise ValueError("metadata must be a dict")
 
 
 @dataclass
@@ -123,8 +137,16 @@ class CycleCheckpoint:
             self.status = CycleStatus(self.status)
         if self.revision != CONTRACT_VERSION:
             raise ValueError(f"unsupported checkpoint revision: {self.revision}")
-        if self.updated_at < 0:
-            raise ValueError("updated_at must be non-negative")
+        if isinstance(self.updated_at, bool) or not isinstance(self.updated_at, (int, float)) or self.updated_at < 0:
+            raise ValueError("updated_at must be a non-negative number")
+        self.goal = _nonempty(self.goal, "goal") if self.goal else ""
+        for name in ("completed_step_ids", "pending_step_ids", "evidence_ids"):
+            value = getattr(self, name)
+            if not isinstance(value, (list, tuple)) or any(not isinstance(x, str) or not x.strip() for x in value):
+                raise ValueError(f"{name} must be a sequence of non-empty strings")
+            setattr(self, name, [x.strip() for x in value])
+        if not isinstance(self.budget, dict) or not isinstance(self.state, dict):
+            raise ValueError("budget and state must be dicts")
         if set(self.completed_step_ids) & set(self.pending_step_ids):
             raise ValueError("a step cannot be both completed and pending")
 

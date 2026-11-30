@@ -39,3 +39,11 @@ This ledger records project work cycles as concise decision/outcome/change summa
 - Caveat: hash chaining detects accidental/unauthorized edits only when the verifier's expected chain is intact; it is not protection against a privileged database editor rewriting the chain.
 - Hardened checkpoint loading to verify the complete journal before accepting a checkpoint; added a tampering-on-load test.
 - Next: recovery/replay contracts and integration seam review, without wiring into runtime yet.
+
+## Cycle 2026-11-30 — recovery/replay and audit correction
+
+- Audited persistence/state code and found a malformed snapshot status assignment; fixed it before continuing.
+- Added sequence-cursor event retrieval and conservative recovery from a validated checkpoint.
+- Replay is limited to declared state events; unknown events fail closed and external work is never replayed.
+- Interrupted EXECUTING/RECOVERING cycles are marked for reconciliation rather than blind re-execution.
+- Added recovery tests and documentation; reread verification is pending, tests not executed locally.

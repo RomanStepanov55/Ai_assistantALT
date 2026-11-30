@@ -36,6 +36,14 @@ class TestLocalEventStore(unittest.TestCase):
         self.assertEqual(cp["seq"], 0)
         self.assertEqual(self.store.load_checkpoint("empty")["payload"], {"state": 1})
 
+    def test_checkpoint_load_verifies_full_journal(self):
+        self.store.append("c", "event", {})
+        self.store.save_checkpoint("c", {"state": 1})
+        self.store._db.execute("UPDATE events SET payload=? WHERE seq=1", ('{"tampered":true}',))
+        self.store._db.commit()
+        with self.assertRaises(IntegrityError):
+            self.store.load_checkpoint("c")
+
     def test_checkpoint_missing(self):
         self.assertIsNone(self.store.load_checkpoint("missing"))
 

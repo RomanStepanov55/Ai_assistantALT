@@ -151,3 +151,11 @@ This ledger records project work cycles as concise decision/outcome/change summa
 - Added replay-oriented tests for journal bridge/checkpoint behavior.
 - Bridge does not intercept mutations or promise transactional coupling; ordering/reconciliation remains caller responsibility. It avoids logging arbitrary agent output by default.
 - Tests authored, not run locally; files verified by read-back.
+
+
+## Cycle 2026-11-30 — CycleKernel integration seam
+
+- Added a small kernel coordinating lifecycle transitions, optional budget snapshot access, and journal checkpoint refresh.
+- Kernel fails closed after journal degradation; transition-intent/state/checkpoint ordering limitations documented explicitly.
+- Added tests for checkpointed transitions, invalid-transition degradation, and journal-free operation.
+- Tests authored, not run locally; kernel is not an autonomous task executor.

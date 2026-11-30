@@ -119,3 +119,11 @@ This ledger records project work cycles as concise decision/outcome/change summa
 - Audited local journal cursor retrieval and found `events()` referenced `after_seq` without defining it in the signature, making retrieval fail.
 - Added explicit validated `after_seq` cursor and optional cycle_id validation; added global and cycle-scoped cursor regression tests.
 - Files reread from GitHub after writes. Tests authored, not run locally.
+
+
+## Cycle 2026-11-30 — ingestion idempotency and execution barrier
+
+- Result ingestion now rejects a second result for an already-recorded task before mutating state or scheduler. Added regression test.
+- Added execution barrier reporting queued/active work and terminal outcomes. It is eligibility only: it does not advance lifecycle, imply truth, or bypass verification/completion criteria. Empty task sets are not eligible.
+- Added barrier tests for active work, failed dependency propagation, empty scheduler, and wrong lifecycle state.
+- GitHub read-back verification pending; tests have not been executed locally. Scheduler/state/journal transactional integration remains a known limitation.

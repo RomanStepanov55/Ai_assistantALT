@@ -12,3 +12,11 @@ This ledger records project work cycles as concise decision/outcome/change summa
 - Safety/operational boundary: no generated-code auto execution; local-only; no legacy runtime wiring yet.
 - Verification status: GitHub files reread after changes. Tests are authored but not executed in this environment.
 - Remaining: integrated kernel wiring; persistence/event log; context engine; planning/scheduling/coordinators; claim-to-evidence binding; frozen evaluation/promotion gate; integration and test runs.
+
+## Cycle 2026-11-30 — completion gate and ledger coverage
+
+- Implemented `CompletionManager`: explicit criterion IDs/descriptions, evidence reference/status checks, optional result matching, and unresolved-criterion reporting.
+- Added completion gate unit tests covering supported, unverified, missing evidence, empty criteria, and failed result.
+- Re-read newly created source, test, and documentation files from GitHub after writes.
+- Tests remain unexecuted; no claims of runtime integration or verified passing suite.
+- Continue with: evidence-to-claim relationships, persistent event/checkpoint store, and safe integration seam design.

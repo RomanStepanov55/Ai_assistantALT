@@ -6,6 +6,26 @@ from brain.contracts import (
 
 
 class TestContracts(unittest.TestCase):
+    def test_rejects_bool_confidence(self):
+        with self.assertRaises(ValueError):
+            Claim("claim", confidence=True)
+
+    def test_rejects_invalid_claim_refs(self):
+        with self.assertRaises(ValueError):
+            Claim("claim", evidence_refs=[" "])
+
+    def test_checkpoint_rejects_non_numeric_timestamp(self):
+        with self.assertRaises(ValueError):
+            CycleCheckpoint("cycle", CycleStatus.CREATED, updated_at="bad")
+
+    def test_checkpoint_rejects_non_dict_state(self):
+        with self.assertRaises(ValueError):
+            CycleCheckpoint("cycle", CycleStatus.CREATED, state=[])
+
+    def test_evidence_rejects_bool_timestamp(self):
+        with self.assertRaises(ValueError):
+            EvidenceRecord("e", "source", captured_at=True)
+
     def test_claim_confidence_validation(self):
         with self.assertRaises(ValueError):
             Claim("claim", confidence=1.1)

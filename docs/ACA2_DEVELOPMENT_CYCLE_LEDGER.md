@@ -95,3 +95,11 @@ This ledger records project work cycles as concise decision/outcome/change summa
 - Deterministically selects agent ID and delegates budget/slot/dependency authority to scheduler. Rejections are explicit and execution is not started.
 - Added composition tests and documentation; test setup corrected to enqueue tasks first. Tests remain unexecuted locally.
 - Limitation: coordinator-to-agent roster membership, agent concurrency limits, persistence and cycle-state transitions are not yet integrated.
+
+
+## Cycle 2026-11-30 — cycle-aware dispatch composition
+
+- Added a facade requiring DELEGATING lifecycle status before routing/reservation, recording successful assignment metadata into CognitiveStateManager using optimistic revision checks.
+- Routing failures leave cycle state unchanged; state-write conflict after reservation triggers best-effort scheduler cancellation.
+- Added tests/docs. GitHub reread verification performed; tests not run locally.
+- Caveat: cancellation is compensating and not transactional; no agent execution, journal persistence, or legacy-runtime wiring.

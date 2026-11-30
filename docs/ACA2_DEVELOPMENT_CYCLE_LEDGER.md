@@ -143,3 +143,11 @@ This ledger records project work cycles as concise decision/outcome/change summa
 - Unresolved criteria are retained as unresolved; reflection is not equivalent to completion. The facade neither promotes evidence nor marks COMPLETED.
 - Added regression tests for met/unmet criteria, lifecycle gate and revision conflict.
 - Tests authored, not run locally; state update and lifecycle transition remain sequential rather than transactional.
+
+
+## Cycle 2026-11-30 — explicit cycle journal bridge
+
+- Added a caller-invoked bridge for cycle checkpoints and typed journal events covering state patches, step lists, evidence IDs, budget snapshots and lifecycle transition intent.
+- Added replay-oriented tests for journal bridge/checkpoint behavior.
+- Bridge does not intercept mutations or promise transactional coupling; ordering/reconciliation remains caller responsibility. It avoids logging arbitrary agent output by default.
+- Tests authored, not run locally; files verified by read-back.

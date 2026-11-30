@@ -1,0 +1,71 @@
+"""Composition facade for scheduling and starting declared cycle tasks.
+
+This connects the existing routing/scheduler primitives to cycle state. It still
+does not execute agent code: RUNNING means an explicit assignment was started
+and awaits an external executor/result boundary.
+"""
+from dataclasses import dataclass
+from .contracts import CycleStatus
+from .cognitive_state_manager import CognitiveStateManager
+from .agent_protocol import AgentRegistry
+from .coordinator_registry import CoordinatorRegistry
+from .task_orchestrator import AgentScheduler,TaskSpec
+from .cycle_dispatch import dispatch_into_cycle
+
+
+@dataclass(frozen=True)
+class TaskBatchReport:
+    added: tuple
+    dispatched: tuple
+    rejected: tuple
+    started: tuple
+    state_revision: int
+
+
+class CycleTaskFlow:
+    def __init__(self,state:CognitiveStateManager,scheduler:AgentScheduler,
+                 coordinators:CoordinatorRegistry,agents:AgentRegistry):
+        if not isinstance(state,CognitiveStateManager): raise TypeError("state must be CognitiveStateManager")
+        if not isinstance(scheduler,AgentScheduler): raise TypeError("scheduler must be AgentScheduler")
+        if not isinstance(coordinators,CoordinatorRegistry): raise TypeError("coordinators must be CoordinatorRegistry")
+        if not isinstance(agents,AgentRegistry): raise TypeError("agents must be AgentRegistry")
+        self.state=state;self.scheduler=scheduler;self.coordinators=coordinators;self.agents=agents
+
+    def add_tasks(self,tasks):
+        if self.state.status!=CycleStatus.PLANNING:
+            raise RuntimeError("task registration requires PLANNING")
+        self.scheduler.add_tasks(tasks)
+        self.state.update_state({"task_specs":[{"task_id":t.task_id,"description":t.description,
+          "dependencies":list(t.dependencies),"required_capabilities":list(t.required_capabilities),
+          "priority":t.priority} for t in tasks]},expected_revision=self.state.revision)
+        return tuple(t.task_id for t in tasks)
+
+    def dispatch_ready(self,*,capabilities=None):
+        if self.state.status!=CycleStatus.DELEGATING:
+            raise RuntimeError("dispatch requires DELEGATING")
+        caps=set(capabilities or ())
+        if capabilities is None:
+            caps={c for a in self.agents.enabled() for c in a.capabilities}
+        ready=self.scheduler.ready_tasks(capabilities=caps)
+        dispatched=[];rejected=[]
+        for task in ready:
+            result=dispatch_into_cycle(task,state=self.state,coordinators=self.coordinators,
+              agents=self.agents,scheduler=self.scheduler)
+            (dispatched if result.reserved else rejected).append(result)
+        return tuple(dispatched),tuple(rejected)
+
+    def start_reserved(self):
+        if self.state.status not in {CycleStatus.DELEGATING,CycleStatus.EXECUTING}:
+            raise RuntimeError("starting assignments requires DELEGATING or EXECUTING")
+        snapshot=self.scheduler.snapshot()
+        ids=[v["assignment_id"] for v in snapshot.values() if v["status"]=="ASSIGNED"]
+        started=[]
+        if ids and self.state.status==CycleStatus.DELEGATING:
+            self.state.transition(CycleStatus.EXECUTING,reason="assignments ready to start",
+                                 expected_revision=self.state.revision)
+        for aid in ids:
+            started.append(self.scheduler.start(aid))
+        if started:
+            self.state.update_state({"execution_started_assignment_ids":[a.assignment_id for a in started]},
+                                   expected_revision=self.state.revision)
+        return tuple(started)

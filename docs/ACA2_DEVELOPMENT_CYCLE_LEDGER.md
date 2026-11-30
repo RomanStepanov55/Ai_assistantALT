@@ -103,3 +103,12 @@ This ledger records project work cycles as concise decision/outcome/change summa
 - Routing failures leave cycle state unchanged; state-write conflict after reservation triggers best-effort scheduler cancellation.
 - Added tests/docs. GitHub reread verification performed; tests not run locally.
 - Caveat: cancellation is compensating and not transactional; no agent execution, journal persistence, or legacy-runtime wiring.
+
+
+## Cycle 2026-11-30 — agent result ingestion foundation
+
+- Added bounded result ingestion requiring EXECUTING, a registered enabled agent, and a matching active assignment.
+- Validates protocol payload before mutation; accepted result summaries are recorded in cycle state and EvidenceValidator reports are retained.
+- Scheduler SUCCEEDED/FAILED is explicitly execution-status only, not claim truth; no evidence is created/upgraded automatically.
+- Added tests/docs; files reread verification performed, tests not run locally.
+- Caveat: state and scheduler updates are sequential, not transactional; durable journal integration remains outstanding.

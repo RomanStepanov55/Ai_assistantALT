@@ -47,3 +47,10 @@ This ledger records project work cycles as concise decision/outcome/change summa
 - Replay is limited to declared state events; unknown events fail closed and external work is never replayed.
 - Interrupted EXECUTING/RECOVERING cycles are marked for reconciliation rather than blind re-execution.
 - Added recovery tests and documentation; reread verification is pending, tests not executed locally.
+
+## Cycle 2026-11-30 — Context Engine foundation
+
+- Added bounded deterministic context ranking with term overlap, tags, kind, bounded priority/recency, approximate token budget, max item count and provenance preservation.
+- Added duplicate-ID suppression and validation. Fixed zero-limit behavior and added regression test.
+- Added tests/docs; files reread from GitHub after writes. Tests remain unexecuted locally.
+- Caveat: token estimation is approximate (characters/4), not tokenizer-specific; no vector retrieval or runtime integration claimed.

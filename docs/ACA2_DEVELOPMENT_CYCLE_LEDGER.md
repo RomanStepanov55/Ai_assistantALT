@@ -29,3 +29,12 @@ This ledger records project work cycles as concise decision/outcome/change summa
 - Added validation report summaries for AgentResult claims.
 - Tests and documentation added; files re-read from GitHub. No execution or runtime integration claimed.
 - Next: durable local event/checkpoint persistence and restoration validation.
+
+## Cycle 2026-11-30 — local journal and checkpoint storage
+
+- Added explicit-path SQLite event journal, sequential event IDs, SHA-256 chain verification and cycle-scoped event retrieval.
+- Added checkpoint storage anchored to the last cycle event; loading checks the anchor.
+- Added tampering/linkage, ordering, filtering, validation and checkpoint tests.
+- Re-read source, test, docs and ledger after writes. Tests were authored but not executed; no application replay/integration is claimed.
+- Caveat: hash chaining detects accidental/unauthorized edits only when the verifier's expected chain is intact; it is not protection against a privileged database editor rewriting the chain.
+- Next: recovery/replay contracts and integration seam review, without wiring into runtime yet.

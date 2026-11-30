@@ -54,3 +54,12 @@ This ledger records project work cycles as concise decision/outcome/change summa
 - Added duplicate-ID suppression and validation. Fixed zero-limit behavior and added regression test.
 - Added tests/docs; files reread from GitHub after writes. Tests remain unexecuted locally.
 - Caveat: token estimation is approximate (characters/4), not tokenizer-specific; no vector retrieval or runtime integration claimed.
+
+
+## Cycle 2026-11-30 — Task Scheduler foundation
+
+- Audited current contracts, budgets, context selection, lifecycle, completion gate and evidence registry before adding scheduling.
+- Added validated task DAGs, dependency-cycle/unknown dependency rejection, priority-based ready selection, capability matching, 1–5 bounded slots, explicit reservation/start/finish/cancel and failure-block propagation.
+- Assignment consumes step/call budget at the reservation boundary; budget rejection leaves task queued. No execution/retry/side effects are performed.
+- Tests and docs added. Source files reread after GitHub writes; tests not run locally.
+- Next: integration protocol and coordinator design, then persistent task state/checkpoint alignment.

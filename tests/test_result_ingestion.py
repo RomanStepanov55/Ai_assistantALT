@@ -51,3 +51,16 @@ def test_claim_without_evidence_remains_unverified():
     result=AgentResult("a","t","success",claims=[Claim("unsubstantiated")])
     report=ingest_agent_result(result,state=state,scheduler=scheduler,agents=agents,evidence_validator=validator)
     assert report.accepted and report.evidence_report.unverified_count==1
+
+def test_duplicate_result_rejected_without_mutation():
+    state,agents,scheduler,validator=setup()
+    first=AgentResult("a","t","success",claims=[Claim("claim",["e"])])
+    accepted=ingest_agent_result(first,state=state,scheduler=scheduler,agents=agents,evidence_validator=validator)
+    assert accepted.accepted
+    before=state.snapshot()
+    second=AgentResult("a","t","success",claims=[Claim("second claim")])
+    rejected=ingest_agent_result(second,state=state,scheduler=scheduler,agents=agents,evidence_validator=validator)
+    assert not rejected.accepted
+    assert "duplicate task result already recorded" in rejected.validation_errors
+    assert state.snapshot().revision==before.revision
+    assert state.snapshot().checkpoint.state==before.checkpoint.state

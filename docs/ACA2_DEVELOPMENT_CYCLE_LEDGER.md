@@ -87,3 +87,11 @@ This ledger records project work cycles as concise decision/outcome/change summa
 - Routing failures are explicit; the registry does not dispatch work or execute agent code.
 - Added routing tests and foundation documentation. GitHub reread verification follows; tests are not run locally.
 - Remaining integration work: connect route decisions to scheduler/agent protocol under CycleController and budget/checkpoint governance.
+
+
+## Cycle 2026-11-30 — Dispatch composition seam
+
+- Added a bounded composition seam joining coordinator routing, enabled-agent capability selection, and scheduler reservation.
+- Deterministically selects agent ID and delegates budget/slot/dependency authority to scheduler. Rejections are explicit and execution is not started.
+- Added composition tests and documentation; test setup corrected to enqueue tasks first. Tests remain unexecuted locally.
+- Limitation: coordinator-to-agent roster membership, agent concurrency limits, persistence and cycle-state transitions are not yet integrated.

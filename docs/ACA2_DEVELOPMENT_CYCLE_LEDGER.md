@@ -112,3 +112,10 @@ This ledger records project work cycles as concise decision/outcome/change summa
 - Scheduler SUCCEEDED/FAILED is explicitly execution-status only, not claim truth; no evidence is created/upgraded automatically.
 - Added tests/docs; files reread verification performed, tests not run locally.
 - Caveat: state and scheduler updates are sequential, not transactional; durable journal integration remains outstanding.
+
+
+## Cycle 2026-11-30 — event cursor API audit/fix
+
+- Audited local journal cursor retrieval and found `events()` referenced `after_seq` without defining it in the signature, making retrieval fail.
+- Added explicit validated `after_seq` cursor and optional cycle_id validation; added global and cycle-scoped cursor regression tests.
+- Files reread from GitHub after writes. Tests authored, not run locally.

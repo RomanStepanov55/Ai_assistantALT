@@ -73,7 +73,11 @@ class LocalEventStore:
         return {"seq": seq, "cycle_id": cycle_id, "event_type": event_type,
                 "payload": json.loads(encoded), "prev_hash": prev_hash, "event_hash": event_hash}
 
-    def events(self, *, cycle_id: Optional[str] = None) -> list:
+    def events(self, *, cycle_id: Optional[str] = None, after_seq: int = 0) -> list:
+        if isinstance(after_seq, bool) or not isinstance(after_seq, int) or after_seq < 0:
+            raise ValueError("after_seq must be a non-negative integer")
+        if cycle_id is not None and (not isinstance(cycle_id, str) or not cycle_id.strip()):
+            raise ValueError("cycle_id must be non-empty or None")
         if cycle_id is None:
             rows = self._db.execute("SELECT seq,cycle_id,event_type,payload,prev_hash,event_hash FROM events WHERE seq>? ORDER BY seq", (after_seq,)).fetchall()
         else:

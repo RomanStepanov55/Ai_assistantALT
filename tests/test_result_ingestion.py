@@ -16,6 +16,7 @@ def setup():
     scheduler=AgentScheduler(); task=TaskSpec("t","task",required_capabilities=("x",))
     scheduler.add_tasks([task]);assignment=scheduler.assign("t","a",capabilities=("x",))
     scheduler.start(assignment.assignment_id)
+    state.update_state({"dispatch_assignments":[{"task_id":"t","agent_id":"a","assignment_id":assignment.assignment_id,"status":"RUNNING"}]})
     evidence=EvidenceStore(); evidence.add(EvidenceRecord("e","local",EvidenceStatus.SUPPORTED))
     return state,agents,scheduler,EvidenceValidator(evidence)
 
@@ -26,7 +27,9 @@ def test_ingestion_records_result_and_finishes_task():
     report=ingest_agent_result(result,state=state,scheduler=scheduler,agents=agents,evidence_validator=validator)
     assert report.accepted and report.evidence_report.supported_count==1
     assert scheduler.status("t")==report.scheduler_status
-    assert state.snapshot().checkpoint.state["agent_results"][0]["task_id"]=="t"
+    snap=state.snapshot().checkpoint.state
+    assert snap["agent_results"][0]["task_id"]=="t"
+    assert snap["dispatch_assignments"][0]["status"]=="SUCCEEDED"
 
 
 def test_reject_mismatch_without_mutation():

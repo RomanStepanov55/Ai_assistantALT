@@ -19,19 +19,25 @@ from typing import Iterable, Optional
 from .agent_protocol import AgentRegistry
 from .budget_manager import BudgetManager
 from .cognitive_state_manager import CognitiveStateManager
-from .contracts import AgentResult, CycleCheckpoint, CycleStatus
+from .contracts import (AgentResult, CycleCheckpoint, CycleStatus, EvidenceRecord,
+                        EvidenceStatus)
 from .coordinator_registry import CoordinatorRegistry
 from .cycle_dispatch import DispatchCompensationError, dispatch_into_cycle
 from .cycle_journal_bridge import CycleJournalBridge
 from .cycle_waves import WaveReport, plan_next_wave
+from .evidence_store import EvidenceStore
+from .journal_integrity import verify_operation_journal
 from .reflection_entry import enter_reflection
 from .completion_entry import complete_cycle
-from .evidence_store import EvidenceStore
 from .evidence_validator import EvidenceValidator
 from .local_event_store import LocalEventStore
+from . import recovery_protocol
 from .result_ingestion import ingest_agent_result
 from .runtime_events import ENVELOPE_EVENTS
-from .runtime_reconciliation import ReconciliationReport, reconcile as reconcile_checkpoint
+from .runtime_invariants import check_invariants
+from .runtime_reconciliation import (ReconciliationReport, _check_budget,
+                                     evidence_health,
+                                     reconcile as reconcile_checkpoint)
 from .task_orchestrator import AgentScheduler, TaskSpec, TaskStatus
 from .verification_entry import enter_verification
 
@@ -94,6 +100,10 @@ class RuntimeRecoveryReport:
     needs_reconciliation: bool
     reasons: tuple
     restored_scheduler: Optional[AgentScheduler] = None
+    checkpoint_generation: Optional[int] = None
+    protocol: tuple = ()
+    classification: str = recovery_protocol.RECOVERY_REFUSED
+    evidence_findings: tuple = ()
 
 
 def _task_specs_from_state(state: CognitiveStateManager) -> tuple:
@@ -168,6 +178,10 @@ class CycleRuntime:
         self.validator = validator
         self.agents = agents
         self.coordinators = coordinators
+        # Durable checkpoint generation this instance is based on. ``None``
+        # means "this instance has neither written nor recovered a checkpoint";
+        # writing then requires that no durable checkpoint already exists.
+        self._generation: Optional[int] = None
         if budget is not None:
             # Budget must be enforced at the scheduler boundary. A runtime-level
             # counter that the scheduler never debits is a bypass, not a guard.
@@ -193,7 +207,7 @@ class CycleRuntime:
             # the operation PREPARED, which recovery already reports.
             pass
 
-    def _persist_snapshot(self) -> None:
+    def _persist_snapshot(self, *, expected_generation: Optional[int]) -> None:
         snap = self.state.snapshot()
         extras = {}
         if self.evidence is not None:
@@ -201,18 +215,40 @@ class CycleRuntime:
         if self.budget is not None:
             extras["budget"] = self.budget.snapshot()
         extras["scheduler"] = {"max_parallel": self.scheduler.max_parallel}
-        self.journal.checkpoint(self.state)
-        self.store.save_runtime_checkpoint(
+        # One transaction writes the journal markers, the legacy anchor, the
+        # evidence rows and the runtime checkpoint. Splitting these writes used
+        # to leave a window where the checkpoint described evidence the store
+        # never received (or the reverse).
+        record = self.store.save_runtime_checkpoint(
             self.cycle_id,
             checkpoint=snap.checkpoint.to_dict(),
             revision=snap.revision,
             extras=extras,
+            evidence=self.evidence.snapshot() if self.evidence is not None else None,
+            expected_generation=expected_generation,
+            expect_absent=expected_generation is None,
         )
+        self._generation = record["generation"]
+
+    def _require_write_authority(self) -> None:
+        """Refuse to write a cycle whose durable checkpoint this instance never read.
+
+        Without this, a freshly constructed runtime could overwrite a newer
+        durable checkpoint with its own in-memory view. Callers resume by
+        calling :meth:`recover` first, which learns the durable generation.
+        """
+        if self._generation is not None:
+            return
+        if self.store.checkpoint_generation(self.cycle_id) is not None:
+            raise RuntimeTransactionError(
+                "a durable checkpoint exists for this cycle; call recover() before mutating")
 
     def _run(self, op_id: str, kind: str, request: dict, mutate, *,
              commit_if=None) -> RuntimeReport:
         if not isinstance(op_id, str) or not op_id.strip():
             raise ValueError("op_id must be a non-empty string")
+        self._require_write_authority()
+        expected_generation = self._generation
         prepared = self.store.prepare_operation(self.cycle_id, op_id, kind, request)
         if prepared["state"] == "COMMITTED":
             payload = prepared["result"]
@@ -253,7 +289,7 @@ class CycleRuntime:
         payload.setdefault("revision", self.state.revision)
         try:
             self.store.apply_operation(op_id, payload)
-            self._persist_snapshot()
+            self._persist_snapshot(expected_generation=expected_generation)
         except Exception as exc:
             # Deliberately do not abort: the owners were mutated and the durable
             # snapshot is unconfirmed, which is exactly an APPLIED/incomplete
@@ -677,6 +713,47 @@ class CycleRuntime:
                                   "status": self.state.status.value})
 
     # ------------------------------------------------------------------
+    # Durable evidence
+    # ------------------------------------------------------------------
+
+    def record_evidence(self, record: EvidenceRecord, *, op_id: str) -> RuntimeReport:
+        """Accept one evidence record as a durable operation.
+
+        The record is validated by contract, added without overwriting an
+        existing identity, and persisted in the same transaction as the
+        checkpoint. A failed write therefore cannot be reported as accepted.
+        """
+        if not isinstance(record, EvidenceRecord):
+            raise TypeError("record must be an EvidenceRecord")
+        if self.evidence is None:
+            raise RuntimeError("evidence recording requires an evidence store")
+        request = {"evidence_id": record.evidence_id, "source": record.source,
+                   "status": record.status.value}
+
+        def mutate():
+            stored = self.evidence.add(record)
+            return {"evidence_id": stored.evidence_id, "status": stored.status.value,
+                    "revision": self.state.revision}
+
+        return self._run(op_id, "record_evidence", request, mutate)
+
+    def update_evidence_status(self, evidence_id: str, status: EvidenceStatus, *,
+                               op_id: str) -> RuntimeReport:
+        """Move evidence status along an allowed transition and persist it."""
+        if not isinstance(evidence_id, str) or not evidence_id.strip():
+            raise ValueError("evidence_id must be non-empty")
+        if self.evidence is None:
+            raise RuntimeError("evidence update requires an evidence store")
+        request = {"evidence_id": evidence_id, "status": EvidenceStatus(status).value}
+
+        def mutate():
+            updated = self.evidence.update_status(evidence_id, status)
+            return {"evidence_id": updated.evidence_id, "status": updated.status.value,
+                    "revision": self.state.revision}
+
+        return self._run(op_id, "update_evidence_status", request, mutate)
+
+    # ------------------------------------------------------------------
     # Validation and recovery
     # ------------------------------------------------------------------
 
@@ -877,18 +954,87 @@ class CycleRuntime:
         return reasons
 
     def recover(self) -> RuntimeRecoveryReport:
-        """Reconstruct local bookkeeping; never replay or retry external work."""
+        """Reconstruct local bookkeeping under an explicit, conservative protocol.
+
+        Ordered steps: inspect durable state, verify journal/operation integrity,
+        validate the checkpoint, classify operations, validate evidence, validate
+        budget, reconstruct owners, verify invariants, decide. No step executes,
+        retries or replays external work.
+
+        Two failure modes are deliberately different:
+
+        * ``restored=False`` means the durable state itself cannot be trusted
+          (hash chain, checkpoint checksum/identity, unreadable evidence), so no
+          reconstruction is offered.
+        * ``restored=True`` with ``needs_reconciliation`` means the checkpoint is
+          trustworthy but something else is not (operation rows, evidence
+          freshness, budget or owner drift). The checkpoint is restored for
+          inspection, yet nothing is finalized and every unresolved finding is
+          preserved in ``incomplete_operations`` / ``reasons``.
+        """
+        reasons: list = []
+        findings: list = []
+        steps: list = []
+        loaded = None
+
+        def step(name: str, verdict: str, detail: str = "") -> None:
+            steps.append(recovery_protocol.RecoveryStep(name, verdict, detail))
+
+        def report(*, restored: bool, state=None, evidence=None, budget=None,
+                   scheduler=None, committed=(), aborted=(), incomplete=(),
+                   revision=None, anchor=None, status=None) -> RuntimeRecoveryReport:
+            return RuntimeRecoveryReport(
+                restored=restored,
+                cycle_id=self.cycle_id,
+                status=status,
+                revision=revision,
+                checkpoint_journal_seq=anchor,
+                restored_state=state,
+                restored_evidence=evidence,
+                restored_budget=budget,
+                committed_operations=tuple(committed),
+                aborted_operations=tuple(aborted),
+                incomplete_operations=tuple(incomplete),
+                needs_reconciliation=bool(reasons) or not restored,
+                reasons=tuple(reasons),
+                restored_scheduler=scheduler,
+                checkpoint_generation=loaded.get("generation") if loaded else None,
+                protocol=recovery_protocol.ordered(steps),
+                classification=recovery_protocol.classification(steps),
+                evidence_findings=tuple(findings),
+            )
+
+        # -- 1. inspect durable state -------------------------------------
         try:
             self.store.verify()
             loaded = self.store.load_runtime_checkpoint(self.cycle_id)
         except Exception as exc:
-            return RuntimeRecoveryReport(
-                False, self.cycle_id, None, None, None, None, None, None,
-                (), (), (), True, (f"journal integrity check failed: {type(exc).__name__}",))
+            reasons.append(f"journal integrity check failed: {type(exc).__name__}")
+            step("inspect_durable_state", recovery_protocol.REFUSED,
+                 "durable state could not be read")
+            step("decide", recovery_protocol.REFUSED, "no trustworthy durable state")
+            return report(restored=False)
         if loaded is None:
-            return RuntimeRecoveryReport(
-                False, self.cycle_id, None, None, None, None, None, None,
-                (), (), (), True, ("runtime checkpoint is missing; refusing speculative recovery",))
+            reasons.append("runtime checkpoint is missing; refusing speculative recovery")
+            step("inspect_durable_state", recovery_protocol.REFUSED, "no runtime checkpoint")
+            step("decide", recovery_protocol.REFUSED, "no runtime checkpoint")
+            return report(restored=False)
+        step("inspect_durable_state", recovery_protocol.OK,
+             f"generation {loaded.get('generation')} anchored at journal "
+             f"{loaded.get('journal_seq')}")
+
+        # -- 2. verify journal / operation integrity ----------------------
+        integrity = verify_operation_journal(self.store, cycle_id=self.cycle_id)
+        if integrity.consistent:
+            step("verify_integrity", recovery_protocol.OK,
+                 f"{integrity.operations_checked} operations match the journal")
+        else:
+            for issue in integrity.issues:
+                reasons.append(f"journal/operation integrity {issue.code}: {issue.detail}")
+            step("verify_integrity", recovery_protocol.INCOMPLETE,
+                 ", ".join(sorted(set(integrity.codes))))
+
+        # -- 3. validate the checkpoint -----------------------------------
         payload = loaded["payload"]
         try:
             checkpoint = CycleCheckpoint.from_dict(payload["checkpoint"])
@@ -898,38 +1044,18 @@ class CycleRuntime:
             if isinstance(revision, bool) or not isinstance(revision, int) or revision < 0:
                 raise ValueError("revision is invalid")
         except Exception as exc:
-            return RuntimeRecoveryReport(
-                False, self.cycle_id, None, None, loaded.get("journal_seq"), None, None, None,
-                (), (), (), True,
-                (f"runtime checkpoint is invalid: {type(exc).__name__}",))
-        extras = payload.get("extras") or {}
-        evidence = None
-        budget = None
-        reasons = []
-        try:
-            if extras.get("evidence") is not None:
-                evidence = EvidenceStore.from_snapshot(extras["evidence"])
-            if extras.get("budget") is not None:
-                budget = BudgetManager.from_snapshot(extras["budget"])
-        except Exception as exc:
-            reasons.append(f"runtime auxiliary snapshot is invalid: {type(exc).__name__}")
-        reasons.extend(self._validate_snapshot(payload, checkpoint, evidence, budget))
-        restored_state = CognitiveStateManager.from_checkpoint(checkpoint, revision=revision)
-        restored_scheduler = None
-        try:
-            scheduler_extras = extras.get("scheduler") if isinstance(extras, dict) else None
-            max_parallel = 1
-            if isinstance(scheduler_extras, dict):
-                max_parallel = scheduler_extras.get("max_parallel", 1)
-            if (isinstance(max_parallel, bool) or not isinstance(max_parallel, int)
-                    or not 1 <= max_parallel <= 5):
-                raise ValueError("scheduler max_parallel is invalid")
-            restored_scheduler = self.build_scheduler_from_state(
-                restored_state, max_parallel=max_parallel, budget=budget)
-        except Exception as exc:
-            reasons.append(f"scheduler bookkeeping could not be reconstructed: {type(exc).__name__}")
-        anchor = loaded["journal_seq"]
+            reasons.insert(0, f"runtime checkpoint is invalid: {type(exc).__name__}")
+            step("validate_checkpoint", recovery_protocol.REFUSED,
+                 f"checkpoint is invalid: {type(exc).__name__}")
+            step("decide", recovery_protocol.REFUSED, "checkpoint is invalid")
+            return report(restored=False, anchor=loaded.get("journal_seq"))
+        extras = payload.get("extras") if isinstance(payload.get("extras"), dict) else {}
+        step("validate_checkpoint", recovery_protocol.OK,
+             f"revision {revision}, status {checkpoint.status.value}")
+
+        # -- 4. classify operations ---------------------------------------
         committed, aborted, incomplete = [], [], []
+        finalize = []
         try:
             operations = self.store.operations(cycle_id=self.cycle_id)
         except Exception as exc:
@@ -944,10 +1070,11 @@ class CycleRuntime:
             op_revision = result.get("revision")
             if state_name == "COMMITTED":
                 committed.append(op["op_id"])
-                if op["prepare_seq"] > anchor:
+                if op["prepare_seq"] > loaded["journal_seq"]:
                     reasons.append(
                         f"committed operation {op['op_id']} is newer than the durable checkpoint")
-                if isinstance(op_revision, int) and not isinstance(op_revision, bool) and op_revision > revision:
+                if (isinstance(op_revision, int) and not isinstance(op_revision, bool)
+                        and op_revision > revision):
                     reasons.append(
                         f"committed operation {op['op_id']} is newer than the checkpoint revision")
             elif state_name == "ABORTED":
@@ -957,46 +1084,161 @@ class CycleRuntime:
                 reasons.append(f"operation {op['op_id']} was prepared but never applied")
             elif state_name == "APPLIED":
                 already_durable = (op.get("applied_seq") is not None
-                                   and op["applied_seq"] <= anchor)
+                                   and op["applied_seq"] <= loaded["journal_seq"])
                 # The snapshot must also be at or beyond the revision the
                 # operation recorded; otherwise the anchor is newer but the
                 # state predates the effect.
-                if not isinstance(op_revision, int) or isinstance(op_revision, bool) or op_revision > revision:
+                if (not isinstance(op_revision, int) or isinstance(op_revision, bool)
+                        or op_revision > revision):
                     already_durable = False
                 if already_durable and not result.get("needs_reconciliation"):
-                    try:
-                        self.store.commit_operation(op["op_id"])
-                    except Exception as exc:
-                        incomplete.append(op["op_id"])
-                        reasons.append(
-                            f"operation {op['op_id']} could not be finalized: {type(exc).__name__}")
-                    else:
-                        committed.append(op["op_id"])
+                    finalize.append(op)
                 else:
                     incomplete.append(op["op_id"])
-                    reasons.append(f"operation {op['op_id']} was applied but not durably committed")
+                    reasons.append(
+                        f"operation {op['op_id']} was applied but not durably committed")
             else:
                 incomplete.append(op["op_id"])
                 reasons.append(f"operation {op['op_id']} has an unknown state")
+        step("classify_operations", recovery_protocol.OK,
+             f"{len(committed)} committed, {len(aborted)} aborted, "
+             f"{len(incomplete)} unresolved, {len(finalize)} finalization candidate(s)")
+
+        # -- 5. validate evidence -----------------------------------------
         try:
-            trailing = [event for event in self.store.events(cycle_id=self.cycle_id,
-                                                             after_seq=anchor)
+            durable_evidence = self.store.load_evidence(self.cycle_id)
+        except Exception as exc:
+            evidence_error = f"durable evidence is unreadable: {type(exc).__name__}"
+            reasons.append(evidence_error)
+            step("validate_evidence", recovery_protocol.REFUSED, evidence_error)
+            step("decide", recovery_protocol.REFUSED, "evidence cannot be trusted")
+            return report(restored=False, revision=revision,
+                          anchor=loaded["journal_seq"], status=checkpoint.status)
+        evidence_issues, findings, evidence_store = evidence_health(
+            checkpoint,
+            checkpoint.state if isinstance(checkpoint.state, dict) else {},
+            extras, durable=durable_evidence)
+        for issue in evidence_issues:
+            if issue not in reasons:
+                reasons.append(issue)
+        step("validate_evidence",
+             recovery_protocol.INCOMPLETE if evidence_issues else recovery_protocol.OK,
+             "; ".join(evidence_issues) if evidence_issues
+             else "evidence references resolve against the durable store")
+
+        # -- 6. validate budget -------------------------------------------
+        budget = None
+        budget_issues = []
+        if extras.get("budget") is not None:
+            try:
+                budget = BudgetManager.from_snapshot(extras["budget"])
+            except Exception as exc:
+                budget_issues.append(f"budget snapshot is invalid: {type(exc).__name__}")
+        budget_issues = list(dict.fromkeys(budget_issues + list(_check_budget(extras))))
+        for issue in budget_issues:
+            if issue not in reasons:
+                reasons.append(issue)
+        step("validate_budget",
+             recovery_protocol.INCOMPLETE if budget_issues else recovery_protocol.OK,
+             "; ".join(budget_issues) if budget_issues else "budget usage is within limits")
+
+        # -- 7. reconstruct owners ----------------------------------------
+        restored_state = CognitiveStateManager.from_checkpoint(checkpoint, revision=revision)
+        restored_scheduler = None
+        scheduler_error = None
+        try:
+            scheduler_extras = extras.get("scheduler")
+            max_parallel = 1
+            if isinstance(scheduler_extras, dict):
+                max_parallel = scheduler_extras.get("max_parallel", 1)
+            if (isinstance(max_parallel, bool) or not isinstance(max_parallel, int)
+                    or not 1 <= max_parallel <= 5):
+                raise ValueError("scheduler max_parallel is invalid")
+            restored_scheduler = self.build_scheduler_from_state(
+                restored_state, max_parallel=max_parallel, budget=budget)
+        except Exception as exc:
+            scheduler_error = (
+                "scheduler bookkeeping could not be reconstructed: "
+                f"{type(exc).__name__}")
+            reasons.append(scheduler_error)
+        step("reconstruct_owners",
+             recovery_protocol.INCOMPLETE if scheduler_error else recovery_protocol.OK,
+             scheduler_error or "state and scheduler reconstructed from the checkpoint")
+
+        # -- 8. verify invariants -----------------------------------------
+        invariant_issues = []
+        if restored_scheduler is not None and evidence_store is not None:
+            try:
+                check = check_invariants(
+                    state=restored_state, scheduler=restored_scheduler,
+                    budget=budget, evidence=evidence_store)
+                invariant_issues = [f"{issue.code}: {issue.detail}"
+                                    for issue in check.issues]
+            except Exception as exc:
+                invariant_issues = [f"invariant check failed: {type(exc).__name__}"]
+        snapshot_reasons = self._validate_snapshot(
+            payload, checkpoint, evidence_store, budget)
+        invariant_issues = list(dict.fromkeys(invariant_issues + snapshot_reasons))
+        for issue in invariant_issues:
+            if issue not in reasons:
+                reasons.append(issue)
+        step("verify_invariants",
+             recovery_protocol.INCOMPLETE if invariant_issues else recovery_protocol.OK,
+             "; ".join(invariant_issues) if invariant_issues
+             else "cross-owner invariants hold")
+        try:
+            trailing = [event for event in self.store.events(
+                            cycle_id=self.cycle_id, after_seq=loaded["journal_seq"])
                         if event.get("event_type") not in ENVELOPE_EVENTS]
         except Exception as exc:
             reasons.append(f"journal tail is unreadable: {type(exc).__name__}")
             trailing = []
         if trailing:
             reasons.append("journal advanced beyond the durable checkpoint")
-        reconciliation = reconcile_checkpoint(
-            store=self.store, cycle_id=self.cycle_id,
-            state=restored_state, scheduler=restored_scheduler,
-            snapshot_validator=self._validate_snapshot)
-        for issue in reconciliation.issues:
-            if issue not in reasons:
-                reasons.append(issue)
-        return RuntimeRecoveryReport(
-            True, self.cycle_id, restored_state.status, revision, anchor,
-            restored_state, evidence, budget,
-            tuple(committed), tuple(aborted), tuple(incomplete),
-            bool(reasons) or reconciliation.requires_reconciliation,
-            tuple(reasons), restored_scheduler)
+
+        try:
+            reconciliation = reconcile_checkpoint(
+                store=self.store, cycle_id=self.cycle_id,
+                state=restored_state, scheduler=restored_scheduler,
+                snapshot_validator=self._validate_snapshot)
+        except Exception as exc:
+            reasons.append(f"reconciliation is unavailable: {type(exc).__name__}")
+        else:
+            for issue in reconciliation.issues:
+                if issue not in reasons:
+                    reasons.append(issue)
+
+        # -- 9. decide -----------------------------------------------------
+        allow_finalize = not reasons
+        for op in finalize:
+            if not allow_finalize:
+                if op["op_id"] not in incomplete:
+                    incomplete.append(op["op_id"])
+                reasons.append(
+                    f"operation {op['op_id']} was applied but is not safe to finalize "
+                    "while recovery findings remain")
+                continue
+            try:
+                self.store.commit_operation(op["op_id"])
+            except Exception as exc:
+                incomplete.append(op["op_id"])
+                reasons.append(
+                    f"operation {op['op_id']} could not be finalized: {type(exc).__name__}")
+            else:
+                committed.append(op["op_id"])
+                step("decide", recovery_protocol.FINALIZED,
+                     f"finalized {op['op_id']} as bookkeeping only")
+        if not reasons:
+            self._generation = loaded["generation"]
+            if not any(step_.verdict == recovery_protocol.FINALIZED for step_ in steps):
+                step("decide", recovery_protocol.OK, "cycle state is consistent")
+        else:
+            step("decide", recovery_protocol.INCOMPLETE,
+                 f"{len(reasons)} unresolved finding(s) preserved")
+
+        return report(
+            restored=True, state=restored_state, evidence=evidence_store,
+            budget=budget, scheduler=restored_scheduler,
+            committed=committed, aborted=aborted, incomplete=incomplete,
+            revision=revision, anchor=loaded["journal_seq"],
+            status=restored_state.status)

@@ -77,6 +77,27 @@ def ingest_agent_result(result: AgentResult, *, state: CognitiveStateManager,
         return IngestionReport(False,result.task_id,result.agent_id,None,
                                ("duplicate task result already recorded",),evidence_report,snap.revision,
                                "rejected as duplicate; no mutation")
+    dispatch_prior=payload.get("dispatch_assignments",[])
+    if not isinstance(dispatch_prior,list):
+        return IngestionReport(False,result.task_id,result.agent_id,None,
+                               ("cycle state dispatch_assignments field is invalid",),evidence_report,snap.revision,
+                               "rejected due to malformed dispatch state")
+    dispatch_updated=[]
+    matched_dispatch=False
+    for assignment in dispatch_prior:
+        if isinstance(assignment,dict) and assignment.get("task_id")==result.task_id:
+            if assignment.get("assignment_id")!=task.get("assignment_id") or assignment.get("agent_id")!=result.agent_id:
+                return IngestionReport(False,result.task_id,result.agent_id,None,
+                    ("dispatch record identity does not match scheduler assignment",),evidence_report,snap.revision,
+                    "rejected before mutation")
+            changed=dict(assignment); changed["status"]="SUCCEEDED" if success else "FAILED"
+            dispatch_updated.append(changed); matched_dispatch=True
+        else:
+            dispatch_updated.append(assignment)
+    if not matched_dispatch:
+        return IngestionReport(False,result.task_id,result.agent_id,None,
+            ("dispatch state record missing for task",),evidence_report,snap.revision,
+            "rejected before mutation")
     entry={
         "task_id":result.task_id,"agent_id":result.agent_id,"status":result.status,
         "claims":[{"text":c.text,"evidence_refs":list(c.evidence_refs),"confidence":c.confidence}
@@ -94,14 +115,14 @@ def ingest_agent_result(result: AgentResult, *, state: CognitiveStateManager,
     # Receipt first; if scheduler commit fails, attempt optimistic compensation.
     # This is explicitly best-effort and not a transaction across components.
     receipt_list=list(prior)+[entry]
-    state.update_state({"agent_results":receipt_list},expected_revision=snap.revision)
+    state.update_state({"agent_results":receipt_list,"dispatch_assignments":dispatch_updated},expected_revision=snap.revision)
     try:
         # Scheduler success reflects protocol execution status, not truth/claim verification.
         scheduler_status=scheduler.finish(task["assignment_id"],success=success,
             outcome="accepted result; claims require separate verification")
     except Exception as exc:
         try:
-            state.update_state({"agent_results":list(prior)},expected_revision=state.revision)
+            state.update_state({"agent_results":list(prior),"dispatch_assignments":list(dispatch_prior)},expected_revision=state.revision)
             reason="scheduler commit failed; receipt compensation succeeded"
             errors=(f"scheduler commit failed: {type(exc).__name__}",)
             revision=state.revision

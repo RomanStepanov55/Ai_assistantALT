@@ -61,6 +61,15 @@ class OperationCandidate:
 
 
 @dataclass(frozen=True)
+class EvidenceFinding:
+    """A non-fatal observation about evidence freshness or support."""
+
+    evidence_id: str
+    category: str  # unavailable | contradicted | expired | unsupported | not_durable
+    detail: str
+
+
+@dataclass(frozen=True)
 class ReconciliationReport:
     safe: bool
     requires_reconciliation: bool
@@ -71,6 +80,7 @@ class ReconciliationReport:
     areas: tuple
     candidates: tuple
     issues: tuple
+    evidence_findings: tuple = ()
 
     @property
     def verdicts(self) -> dict:
@@ -111,6 +121,77 @@ def _receipt_references(payload: dict) -> tuple:
                         if isinstance(ref, str):
                             refs.append(ref)
     return tuple(sorted(set(refs)))
+
+
+def evidence_health(checkpoint: CycleCheckpoint, payload: dict, extras: dict, *,
+                    durable: Optional[dict]) -> tuple:
+    """Compare the checkpoint's evidence view with the durable evidence store.
+
+    Returns ``(issues, findings, store)``. ``issues`` are durability problems;
+    ``findings`` classify evidence state for humans without necessarily failing
+    recovery. ``store`` is the reconstructed evidence view, or ``None`` when the
+    snapshot cannot be trusted.
+    """
+    from .contracts import EvidenceStatus
+    from .evidence_store import EvidenceStore
+
+    snapshot = extras.get("evidence") if isinstance(extras, dict) else None
+    issues = []
+    findings = []
+    records = {}
+    if snapshot is not None:
+        if not isinstance(snapshot, dict):
+            return (["evidence snapshot is not a dict"], [], None)
+        try:
+            extras_store = EvidenceStore.from_snapshot(snapshot)
+        except Exception as exc:
+            return ([f"evidence snapshot is invalid: {type(exc).__name__}"], [], None)
+        records = {record.evidence_id: snapshot[record.evidence_id]
+                   for record in extras_store.list_records()}
+    if durable:
+        from .local_event_store import _canonical
+        for evidence_id, payload_record in durable.items():
+            if evidence_id in records and _canonical(records[evidence_id]) != _canonical(payload_record):
+                issues.append(
+                    f"evidence {evidence_id} differs between the checkpoint snapshot "
+                    "and the durable evidence store")
+                findings.append(EvidenceFinding(
+                    evidence_id, "not_durable",
+                    "durable copy disagrees with the checkpoint copy"))
+            records[evidence_id] = payload_record
+    if snapshot is not None and durable is not None:
+        for evidence_id in sorted(set(records) - set(durable)):
+            issues.append(
+                f"evidence {evidence_id} is in the checkpoint snapshot but has no "
+                "durable evidence record")
+            findings.append(EvidenceFinding(
+                evidence_id, "not_durable", "no durable evidence row"))
+    try:
+        store = EvidenceStore.from_snapshot(records)
+    except Exception as exc:
+        return (issues + [f"merged evidence view is invalid: {type(exc).__name__}"], findings, None)
+
+    referenced = set(checkpoint.evidence_ids) | set(_receipt_references(payload))
+    for evidence_id in sorted(referenced):
+        record = store.get(evidence_id)
+        if record is None:
+            issues.append(f"missing evidence referenced by the cycle: {evidence_id}")
+            findings.append(EvidenceFinding(
+                evidence_id, "unavailable", "referenced but not recorded"))
+            continue
+        if record.status is EvidenceStatus.EXPIRED:
+            issues.append(f"expired evidence is still referenced: {evidence_id}")
+            findings.append(EvidenceFinding(
+                evidence_id, "expired", "status EXPIRED but referenced"))
+        elif record.status is EvidenceStatus.CONTRADICTED:
+            issues.append(f"contradicted evidence is still referenced: {evidence_id}")
+            findings.append(EvidenceFinding(
+                evidence_id, "contradicted", "status CONTRADICTED but referenced"))
+        elif record.status in {EvidenceStatus.UNVERIFIED, EvidenceStatus.INCONCLUSIVE}:
+            findings.append(EvidenceFinding(
+                evidence_id, "unsupported",
+                f"status {record.status.value}; not treated as support"))
+    return (issues, findings, store)
 
 
 def _check_lifecycle(checkpoint: CycleCheckpoint, payload: dict, *,
@@ -233,26 +314,12 @@ def _check_budget(extras: dict) -> tuple:
     return tuple(issues)
 
 
-def _check_evidence(checkpoint: CycleCheckpoint, payload: dict, extras: dict) -> tuple:
-    snapshot = extras.get("evidence") if isinstance(extras, dict) else None
-    if snapshot is None:
-        return ()
+def _durable_evidence(store: LocalEventStore, cycle_id: str) -> tuple:
+    """Return ``(records_or_None, error_or_None)`` for the durable evidence view."""
     try:
-        evidence = EvidenceStore.from_snapshot(snapshot)
+        return store.load_evidence(cycle_id), None
     except Exception as exc:
-        return (f"evidence snapshot is invalid: {type(exc).__name__}",)
-    issues = []
-    for record in evidence.list_records():
-        if not isinstance(record.status, EvidenceStatus):
-            issues.append(f"evidence has invalid status: {record.evidence_id}")
-    missing = sorted(ref for ref in checkpoint.evidence_ids if evidence.get(ref) is None)
-    if missing:
-        issues.append(f"checkpoint references missing evidence: {missing}")
-    missing = sorted(ref for ref in _receipt_references(payload)
-                     if evidence.get(ref) is None)
-    if missing:
-        issues.append(f"result receipts reference missing evidence: {missing}")
-    return tuple(issues)
+        return None, f"durable evidence is unreadable: {type(exc).__name__}"
 
 
 def reconcile(*, store: LocalEventStore, cycle_id: str,
@@ -315,16 +382,15 @@ def reconcile(*, store: LocalEventStore, cycle_id: str,
         record("state", DIVERGED if state_issues else OK,
                "; ".join(state_issues) if state_issues else "live owners match the checkpoint")
 
+    durable_evidence, evidence_error = _durable_evidence(store, cycle_id)
+    evidence_issues, evidence_findings, evidence_view = evidence_health(
+        checkpoint, body, extras, durable=durable_evidence)
+    if evidence_error:
+        evidence_issues = [evidence_error, *evidence_issues]
+
     if snapshot_validator is not None:
-        evidence = None
         budget = None
         prep_issues = []
-        if extras.get("evidence") is not None:
-            try:
-                evidence = EvidenceStore.from_snapshot(extras["evidence"])
-            except Exception as exc:
-                prep_issues.append(
-                    f"evidence snapshot is invalid: {type(exc).__name__}")
         if extras.get("budget") is not None:
             try:
                 budget = BudgetManager.from_snapshot(extras["budget"])
@@ -333,7 +399,7 @@ def reconcile(*, store: LocalEventStore, cycle_id: str,
                     f"budget snapshot is invalid: {type(exc).__name__}")
         try:
             snapshot_reasons = prep_issues + list(
-                snapshot_validator(payload, checkpoint, evidence, budget))
+                snapshot_validator(payload, checkpoint, evidence_view, budget))
         except Exception as exc:
             snapshot_reasons = prep_issues + [
                 f"snapshot validation failed: {type(exc).__name__}"]
@@ -350,7 +416,6 @@ def reconcile(*, store: LocalEventStore, cycle_id: str,
     record("budget", DIVERGED if budget_issues else OK,
            "; ".join(budget_issues) if budget_issues else "budget usage is within limits")
 
-    evidence_issues = _check_evidence(checkpoint, body, extras)
     for issue in evidence_issues:
         if issue not in issues:
             issues.append(issue)

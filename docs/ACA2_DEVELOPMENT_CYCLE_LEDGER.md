@@ -263,3 +263,9 @@ This ledger records project work cycles as concise decision/outcome/change summa
 - Added `complete_cycle`: only transitions REFLECTING to COMPLETED when the persisted verification summary is well-formed, explicitly complete, has no unresolved criteria, and contains a non-empty all-met criteria result set.
 - Optional CycleKernel integration routes transition through the kernel/journal boundary; optimistic revision checks guard stale snapshots.
 - Added tests for passed, unresolved, malformed, wrong-state and revision-conflict cases. Tests not executed locally; the gate trusts the recorded summary and does not independently revalidate evidence.
+
+ 
+## Cycle 2026-12-01 — completion-summary schema hardening
+- Audited the completion gateway against reflection summary shape and found it accepted duplicate/missing criterion identities and malformed evidence-reference containers.
+- Added fail-closed checks for unique non-empty criterion IDs, rationale and evidence-reference schema; expanded regression tests.
+- Read-back verification performed after GitHub commits; tests authored but not executed. Summary is still trusted and evidence is not independently revalidated here.

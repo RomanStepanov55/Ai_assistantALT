@@ -88,6 +88,9 @@ def ingest_agent_result(result: AgentResult, *, state: CognitiveStateManager,
                               "blocked":evidence_report.blocked_count,
                               "unverified":evidence_report.unverified_count},
     }
+    cycle_id=snap.checkpoint.cycle_id
+    if journal_bridge is not None:
+        journal_bridge.store.append(cycle_id, "result_commit_prepared", {"task_id": result.task_id, "agent_id": result.agent_id, "execution_success": success})
     # Receipt first; if scheduler commit fails, attempt optimistic compensation.
     # This is explicitly best-effort and not a transaction across components.
     receipt_list=list(prior)+[entry]
@@ -107,7 +110,15 @@ def ingest_agent_result(result: AgentResult, *, state: CognitiveStateManager,
             errors=(f"scheduler commit failed: {type(exc).__name__}",
                     f"receipt compensation failed: {type(compensation_exc).__name__}")
             revision=state.revision
-        return IngestionReport(False,result.task_id,result.agent_id,None,errors,evidence_report,
-                               revision,reason)
-    return IngestionReport(True,result.task_id,result.agent_id,scheduler_status,(),evidence_report,
-                           state.revision,"result accepted; evidence validation remains separate")
+        if journal_bridge is not None:
+            try:
+                journal_bridge.store.append(cycle_id, "result_commit_aborted", {"task_id": result.task_id, "agent_id": result.agent_id, "compensation_succeeded": "succeeded" in reason})
+            except Exception:
+                reason += "; journal abort marker failed, integrity review required"
+        return IngestionReport(False,result.task_id,result.agent_id,None,errors,evidence_report,revision,reason)
+    if journal_bridge is not None:
+        try:
+            journal_bridge.store.append(cycle_id, "result_commit_committed", {"task_id": result.task_id, "agent_id": result.agent_id, "scheduler_status": scheduler_status.value})
+        except Exception as journal_exc:
+            return IngestionReport(False,result.task_id,result.agent_id,scheduler_status,(f"state and scheduler committed; journal confirmation failed: {type(journal_exc).__name__}",),evidence_report,state.revision,"result committed in memory; journal confirmation missing, reconciliation required")
+    return IngestionReport(True,result.task_id,result.agent_id,scheduler_status,(),evidence_report,state.revision,"result accepted; evidence validation remains separate")

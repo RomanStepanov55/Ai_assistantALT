@@ -209,3 +209,9 @@ This ledger records project work cycles as concise decision/outcome/change summa
 - Added a read-only facade composing structural consistency and result receipt diagnostics into a single aggregate report.
 - Aggregate includes component reports, issue codes/count and deterministic stop/review recommendation.
 - No mutation, retry, repair or execution; tests authored and not run locally.
+
+
+## Cycle 2026-12-01 — CycleKernel integrity audit access
+- Exposed unified cycle integrity diagnostics through CycleKernel as a read-only method.
+- Added test for clean audit and non-mutation; documentation clarifies the snapshot boundary and limitations.
+- Tests authored, not run locally; no runtime execution or transactional guarantee claimed.

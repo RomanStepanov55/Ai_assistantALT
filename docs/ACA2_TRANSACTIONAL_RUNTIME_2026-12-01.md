@@ -252,10 +252,20 @@ OPEN:
   layers are not merged into one record.
 - **No operator command exists** to mark an `APPLIED` operation reconciled; the
   current path is inspection plus a new operation ID.
-- **Failure injection uses monkeypatched store methods**, not real process
-  crashes or fault-injecting filesystems.
-- **No timing/concurrency test** exists for two runtimes sharing one database;
-  SQLite serialises writes, but the multi-process case is untested.
+- **Failure injection is mostly monkeypatched store methods.** One real
+  subprocess crash test covers journal rollback before commit; fault-injecting
+  filesystems and OS-level crashes after commit are not tested.
+- **Two connections appending to one journal are tested**, but two runtimes
+  executing concurrent operations across processes remain untested.
+
+## Reliability addendum (2026-12-01)
+
+Adversarial sequences, the cross-owner invariant auditor, boundary faults,
+recovery stress, deterministic model-based sequences and the bounded fixes from
+the reliability lab are documented in
+`docs/ACA2_RELIABILITY_LAB_2026-12-01.md`. Code commit `c885d5d`. The most
+critical open defect is that a dependent task cannot be dispatched after the
+cycle enters `EXECUTING`.
 
 ## Reproduce
 

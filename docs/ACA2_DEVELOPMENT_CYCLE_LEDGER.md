@@ -296,3 +296,14 @@ This ledger records project work cycles as concise decision/outcome/change summa
 - Verification: `python -m pytest tests -q` -> 485 passed in 20.93 s; `tests/test_cycle_runtime.py` -> 16 passed.
 - Runtime commit `57fb60e`; baseline commit `2ca9470`; branch `aca2-runtime` tracking `origin/brain-v2`.
 - Open: no distributed atomicity claim; in-memory evidence between checkpoints; no operator reconciliation command; no real process-crash or multi-process concurrency test.
+
+## Cycle 2026-12-01 — adversarial reliability lab, invariants and recovery stress
+
+- Added a read-only cross-owner invariant auditor (`brain/runtime_invariants.py`) covering identity, dispatch/start/ingest alignment, receipts, lifecycle, budget, evidence and durability.
+- Added deterministic model-based sequences (20 seeds, illegal probes, shrink-to-minimal failing prefix), adversarial sequences A-H, boundary fault injection, a recovery stress matrix, and one long two-task integration scenario with a compensated ingestion failure and a commit crash.
+- Confirmed six defects on `198f1bd` with standalone repros: expired evidence completing, VERIFYING with an active task, completion trusting a stale summary, orphan `result_commit_prepared`, tampered dispatch identity accepted at start, and scheduler restore accepting unmet dependencies.
+- Fixed all six plus: dispatch/register compensation no longer swallows failures, journal writers take a write lock before reading the chain tail, unknown operation states are incomplete, completion requires an evidence store, and the runtime shares one budget with the scheduler.
+- Added result-envelope abort on receipt-write failure, verification through the execution barrier, live evidence/scheduler revalidation at completion, and dependency validation in scheduler restore and checkpoint recovery.
+- Verification: `python -m pytest tests -q` -> 565 passed in 26.87 s (baseline 485); 80 new tests collected. Real subprocess rollback and two-connection journal tests included; all other faults are simulated in-process.
+- Code commit `c885d5d0972721217fccda789c4b80e84e0f6ae4`; baseline `198f1bd`; branch `aca2-runtime` tracking `origin/brain-v2`.
+- Open, most critical: a dependent task cannot be dispatched after the first start moves the cycle to EXECUTING (O1). Also open: no distributed atomicity, in-memory evidence between checkpoints, no reconciliation command, recovery trusts the checksummed runtime checkpoint without full replay cross-check, and no multi-process runtime-operation test.

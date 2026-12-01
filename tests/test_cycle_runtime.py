@@ -323,6 +323,13 @@ def test_crash_after_snapshot_before_commit_is_finalized_by_recovery(tmp_path):
     assert "op-r" in report.committed_operations
     assert report.needs_reconciliation is False
     assert store.get_operation("op-r")["state"] == "COMMITTED"
+    # Recovery is idempotent: a second pass neither duplicates work nor changes
+    # the classification.
+    events_before = len(store.events(cycle_id="cycle-1"))
+    second = runtime.recover()
+    assert second.committed_operations == report.committed_operations
+    assert second.needs_reconciliation is False
+    assert len(store.events(cycle_id="cycle-1")) == events_before
     store.close()
 
 

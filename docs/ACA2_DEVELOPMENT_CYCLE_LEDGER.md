@@ -196,3 +196,10 @@ This ledger records project work cycles as concise decision/outcome/change summa
 - Hardened snapshot diagnostics against malformed state containers, blank task IDs, malformed dispatch identities, invalid scheduler keys/statuses, and malformed result IDs.
 - Added explicit conservative reconciliation classifications for these issue types; unknown issue codes still fail closed.
 - Added tests for malformed identity/status and invalid scheduler task keys. Tests not executed locally.
+
+
+## Cycle 2026-12-01 — result commit consistency inspector
+- Added a read-only inspector for the current sequential result receipt/scheduler outcome boundary.
+- Detects nonterminal scheduler with receipt, terminal scheduler without receipt, divergence and duplicate/malformed receipts.
+- No retry, rollback, mutation or external-work replay; this is diagnostics only and does not provide transactional guarantees.
+- Tests and documentation authored; not run locally.

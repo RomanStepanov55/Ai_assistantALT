@@ -48,3 +48,28 @@ def test_revision_conflict():
     s=reflecting(passed())
     with pytest.raises(RuntimeError,match="revision conflict"):
         complete_cycle(s,expected_revision=s.revision+1)
+
+ 
+
+def test_duplicate_criterion_ids_refuse_completion():
+    summary=passed()
+    summary["criteria_results"].append({"criterion_id":"c1","met":True,"reason":"ok","evidence_refs":[]})
+    s=reflecting(summary)
+    r=complete_cycle(s)
+    assert not r.completed and s.status==CycleStatus.REFLECTING
+
+
+def test_malformed_criterion_fields_refuse_completion():
+    summary=passed()
+    summary["criteria_results"][0]["evidence_refs"]="e"
+    s=reflecting(summary)
+    r=complete_cycle(s)
+    assert not r.completed and s.status==CycleStatus.REFLECTING
+
+
+def test_missing_criterion_id_refuses_completion():
+    summary=passed()
+    summary["criteria_results"][0].pop("criterion_id")
+    s=reflecting(summary)
+    r=complete_cycle(s)
+    assert not r.completed and s.status==CycleStatus.REFLECTING

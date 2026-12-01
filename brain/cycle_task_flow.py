@@ -11,6 +11,7 @@ from .agent_protocol import AgentRegistry
 from .coordinator_registry import CoordinatorRegistry
 from .task_orchestrator import AgentScheduler,TaskSpec
 from .cycle_dispatch import dispatch_into_cycle
+from .cycle_kernel import CycleKernel
 
 
 @dataclass(frozen=True)
@@ -24,12 +25,14 @@ class TaskBatchReport:
 
 class CycleTaskFlow:
     def __init__(self,state:CognitiveStateManager,scheduler:AgentScheduler,
-                 coordinators:CoordinatorRegistry,agents:AgentRegistry):
+                 coordinators:CoordinatorRegistry,agents:AgentRegistry,*,kernel:CycleKernel|None=None):
         if not isinstance(state,CognitiveStateManager): raise TypeError("state must be CognitiveStateManager")
         if not isinstance(scheduler,AgentScheduler): raise TypeError("scheduler must be AgentScheduler")
         if not isinstance(coordinators,CoordinatorRegistry): raise TypeError("coordinators must be CoordinatorRegistry")
         if not isinstance(agents,AgentRegistry): raise TypeError("agents must be AgentRegistry")
-        self.state=state;self.scheduler=scheduler;self.coordinators=coordinators;self.agents=agents
+        if kernel is not None and not isinstance(kernel,CycleKernel): raise TypeError("kernel must be CycleKernel or None")
+        if kernel is not None and kernel.state is not state: raise ValueError("kernel must own the same state instance")
+        self.state=state;self.scheduler=scheduler;self.coordinators=coordinators;self.agents=agents;self.kernel=kernel
 
     def add_tasks(self,tasks):
         if self.state.status!=CycleStatus.PLANNING:
@@ -62,8 +65,12 @@ class CycleTaskFlow:
         ids=[v["assignment_id"] for v in snapshot.values() if v["status"]=="ASSIGNED"]
         started=[]
         if ids and self.state.status==CycleStatus.DELEGATING:
-            self.state.transition(CycleStatus.EXECUTING,reason="assignments ready to start",
-                                 expected_revision=self.state.revision)
+            if self.kernel is not None:
+                self.kernel.transition(CycleStatus.EXECUTING,reason="assignments ready to start",
+                                      expected_revision=self.state.revision)
+            else:
+                self.state.transition(CycleStatus.EXECUTING,reason="assignments ready to start",
+                                     expected_revision=self.state.revision)
         for aid in ids:
             started.append(self.scheduler.start(aid))
         if started:

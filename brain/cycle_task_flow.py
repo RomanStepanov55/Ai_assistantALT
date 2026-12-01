@@ -67,6 +67,26 @@ class CycleTaskFlow:
         for aid in ids:
             started.append(self.scheduler.start(aid))
         if started:
-            self.state.update_state({"execution_started_assignment_ids":[a.assignment_id for a in started]},
-                                   expected_revision=self.state.revision)
+            snap=self.state.snapshot()
+            payload=snap.checkpoint.state
+            records=payload.get("dispatch_assignments", [])
+            if not isinstance(records,list):
+                raise RuntimeError("dispatch_assignments state is malformed after scheduler start")
+            started_ids={a.assignment_id for a in started}
+            updated=[]
+            matched=set()
+            for record in records:
+                if isinstance(record,dict) and record.get("assignment_id") in started_ids:
+                    changed=dict(record); changed["status"]="RUNNING"
+                    updated.append(changed); matched.add(changed["assignment_id"])
+                else:
+                    updated.append(record)
+            if matched != started_ids:
+                raise RuntimeError("started scheduler assignments do not match cycle dispatch records; integrity review required")
+            prior_ids=payload.get("execution_started_assignment_ids", [])
+            if not isinstance(prior_ids,list):
+                raise RuntimeError("execution_started_assignment_ids state is malformed")
+            self.state.update_state({"dispatch_assignments":updated,
+                "execution_started_assignment_ids":list(dict.fromkeys(prior_ids+[a.assignment_id for a in started]))},
+                expected_revision=snap.revision)
         return tuple(started)

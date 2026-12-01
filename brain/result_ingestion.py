@@ -85,9 +85,26 @@ def ingest_agent_result(result: AgentResult, *, state: CognitiveStateManager,
                               "blocked":evidence_report.blocked_count,
                               "unverified":evidence_report.unverified_count},
     }
-    state.update_state({"agent_results":list(prior)+[entry]},expected_revision=snap.revision)
-    # Scheduler success reflects protocol execution status, not truth/claim verification.
-    scheduler_status=scheduler.finish(task["assignment_id"],success=success,
-                                     outcome="accepted result; claims require separate verification")
+    # Receipt first; if scheduler commit fails, attempt optimistic compensation.
+    # This is explicitly best-effort and not a transaction across components.
+    receipt_list=list(prior)+[entry]
+    state.update_state({"agent_results":receipt_list},expected_revision=snap.revision)
+    try:
+        # Scheduler success reflects protocol execution status, not truth/claim verification.
+        scheduler_status=scheduler.finish(task["assignment_id"],success=success,
+            outcome="accepted result; claims require separate verification")
+    except Exception as exc:
+        try:
+            state.update_state({"agent_results":list(prior)},expected_revision=state.revision)
+            reason="scheduler commit failed; receipt compensation succeeded"
+            errors=(f"scheduler commit failed: {type(exc).__name__}",)
+            revision=state.revision
+        except Exception as compensation_exc:
+            reason="scheduler commit and receipt compensation failed; integrity review required"
+            errors=(f"scheduler commit failed: {type(exc).__name__}",
+                    f"receipt compensation failed: {type(compensation_exc).__name__}")
+            revision=state.revision
+        return IngestionReport(False,result.task_id,result.agent_id,None,errors,evidence_report,
+                               revision,reason)
     return IngestionReport(True,result.task_id,result.agent_id,scheduler_status,(),evidence_report,
                            state.revision,"result accepted; evidence validation remains separate")

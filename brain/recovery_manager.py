@@ -1,6 +1,7 @@
-"""Conservative checkpoint recovery and pure event replay foundation.
+"""Conservative checkpoint recovery and validated state-event replay.
 
-Replay never re-runs external work. Unknown event types fail closed.
+Recovery reconstructs a candidate checkpoint only. It never mutates live state,
+executes external work, or authorizes retry/resume.
 """
 from __future__ import annotations
 from copy import deepcopy
@@ -13,62 +14,93 @@ class ReplayError(ValueError):
 
 
 class RecoveryManager:
-    """Build a recovered checkpoint by applying only declared state events."""
+    """Replay a strict allowlist of state events from a verified checkpoint."""
 
     ALLOWED = {"state_patch", "steps_updated", "evidence_ids_updated",
                "budget_snapshot_updated", "lifecycle_transition"}
 
     def recover(self, store, cycle_id: str):
-        store.verify()
-        anchor = store.load_checkpoint(cycle_id)
+        if not isinstance(cycle_id, str) or not cycle_id.strip():
+            raise ReplayError("cycle_id must be non-empty")
+        try:
+            store.verify()
+            anchor = store.load_checkpoint(cycle_id)
+        except Exception as exc:
+            raise ReplayError(f"journal integrity or checkpoint loading failed: {type(exc).__name__}") from exc
         if anchor is None:
             raise ReplayError("checkpoint is required; refusing speculative recovery")
-        checkpoint = CycleCheckpoint.from_dict(anchor["payload"])
+        if not isinstance(anchor, dict) or anchor.get("cycle_id") != cycle_id:
+            raise ReplayError("checkpoint anchor identity mismatch")
+        try:
+            checkpoint = CycleCheckpoint.from_dict(anchor["payload"])
+        except Exception as exc:
+            raise ReplayError("checkpoint payload is invalid") from exc
         if checkpoint.cycle_id != cycle_id:
             raise ReplayError("checkpoint cycle_id mismatch")
-        events = store.events(cycle_id=cycle_id, after_seq=anchor["seq"])
+        try:
+            events = store.events(cycle_id=cycle_id, after_seq=anchor["seq"])
+        except Exception as exc:
+            raise ReplayError("journal event retrieval failed") from exc
+        if not isinstance(events, list):
+            raise ReplayError("journal events must be a list")
         payload = deepcopy(checkpoint.to_dict())
         controller = CycleController(checkpoint.status)
+        last_seq = anchor["seq"]
+        replayed_types=[]
         for event in events:
-            if event["cycle_id"] != cycle_id:
+            if not isinstance(event, dict):
+                raise ReplayError("event envelope must be dict")
+            seq=event.get("seq")
+            if isinstance(seq,bool) or not isinstance(seq,int) or seq<=last_seq:
+                raise ReplayError("event sequence is malformed or not strictly increasing")
+            last_seq=seq
+            if event.get("cycle_id") != cycle_id:
                 raise ReplayError("cross-cycle event encountered")
-            kind, data = event["event_type"], event["payload"]
-            if kind not in self.ALLOWED:
+            kind, data = event.get("event_type"), event.get("payload")
+            if not isinstance(kind,str) or kind not in self.ALLOWED:
                 raise ReplayError(f"unsafe or unknown replay event: {kind}")
             if not isinstance(data, dict):
                 raise ReplayError("event payload must be a dict")
-            if kind == "state_patch":
-                patch = data.get("patch")
-                if not isinstance(patch, dict):
-                    raise ReplayError("state_patch requires dict patch")
-                state = deepcopy(payload["state"])
-                state.update(deepcopy(patch))
-                payload["state"] = state
-            elif kind == "steps_updated":
-                candidate = deepcopy(payload)
-                candidate["completed_step_ids"] = data.get("completed", payload["completed_step_ids"])
-                candidate["pending_step_ids"] = data.get("pending", payload["pending_step_ids"])
-                payload = CycleCheckpoint.from_dict(candidate).to_dict()
-            elif kind == "evidence_ids_updated":
-                payload["evidence_ids"] = data.get("evidence_ids")
-                payload = CycleCheckpoint.from_dict(payload).to_dict()
-            elif kind == "budget_snapshot_updated":
-                snapshot = data.get("snapshot")
-                if not isinstance(snapshot, dict):
-                    raise ReplayError("budget snapshot must be dict")
-                payload["budget"] = deepcopy(snapshot)
-            elif kind == "lifecycle_transition":
-                target = CycleStatus(data.get("target"))
-                result = controller.transition(target,
-                    success_criteria_met=data.get("success_criteria_met", False),
-                    verification_passed=data.get("verification_passed", False),
-                    reason=data.get("reason", "replayed"))
-                payload["status"] = result.current.value
-            payload["status"] = controller.status.value
+            try:
+                if kind == "state_patch":
+                    patch = data.get("patch")
+                    if not isinstance(patch, dict):
+                        raise ReplayError("state_patch requires dict patch")
+                    state = deepcopy(payload["state"])
+                    state.update(deepcopy(patch))
+                    payload["state"] = state
+                elif kind == "steps_updated":
+                    candidate = deepcopy(payload)
+                    candidate["completed_step_ids"] = data.get("completed", payload["completed_step_ids"])
+                    candidate["pending_step_ids"] = data.get("pending", payload["pending_step_ids"])
+                    payload = CycleCheckpoint.from_dict(candidate).to_dict()
+                elif kind == "evidence_ids_updated":
+                    payload["evidence_ids"] = data.get("evidence_ids")
+                    payload = CycleCheckpoint.from_dict(payload).to_dict()
+                elif kind == "budget_snapshot_updated":
+                    snapshot = data.get("snapshot")
+                    if not isinstance(snapshot, dict):
+                        raise ReplayError("budget snapshot must be dict")
+                    payload["budget"] = deepcopy(snapshot)
+                elif kind == "lifecycle_transition":
+                    target = CycleStatus(data.get("target"))
+                    result = controller.transition(target,
+                        success_criteria_met=data.get("success_criteria_met", False),
+                        verification_passed=data.get("verification_passed", False),
+                        reason=data.get("reason", "replayed"))
+                    payload["status"] = result.current.value
+                payload["status"] = controller.status.value
+                CycleCheckpoint.from_dict(payload)
+            except ReplayError:
+                raise
+            except Exception as exc:
+                raise ReplayError(f"event replay validation failed at seq {seq}: {type(exc).__name__}") from exc
+            replayed_types.append(kind)
         recovered = CycleCheckpoint.from_dict(payload)
-        # Interrupted EXECUTING is not automatically re-run; caller must reconcile.
         needs_reconciliation = recovered.status in {CycleStatus.EXECUTING, CycleStatus.RECOVERING}
         return {"checkpoint": recovered, "replayed_events": len(events),
+                "replayed_event_types": tuple(replayed_types),
+                "anchor_seq": anchor["seq"], "last_replayed_seq": last_seq,
                 "needs_reconciliation": needs_reconciliation,
                 "reconciliation_note": ("External side effects are not replayed; inspect and reconcile before retry."
                     if needs_reconciliation else "")}

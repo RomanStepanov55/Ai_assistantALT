@@ -269,3 +269,10 @@ This ledger records project work cycles as concise decision/outcome/change summa
 - Audited the completion gateway against reflection summary shape and found it accepted duplicate/missing criterion identities and malformed evidence-reference containers.
 - Added fail-closed checks for unique non-empty criterion IDs, rationale and evidence-reference schema; expanded regression tests.
 - Read-back verification performed after GitHub commits; tests authored but not executed. Summary is still trusted and evidence is not independently revalidated here.
+
+
+## Cycle 2026-12-01 — CycleTaskFlow lifecycle transition through CycleKernel
+- Audited task flow and kernel integration; identified the DELEGATING-to-EXECUTING transition bypassing the optional journal-aware kernel.
+- Added backwards-compatible optional CycleKernel injection with same-state ownership validation. The flow now routes this transition through the kernel when injected; direct state transition remains for existing callers without a kernel.
+- Added regression tests for kernel route and mismatched state owner, and documented the remaining sequential mutation/journal coverage gap.
+- GitHub writes made; tests authored, not executed locally. This change does not claim atomic scheduler/state/journal coupling.

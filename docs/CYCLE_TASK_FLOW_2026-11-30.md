@@ -22,3 +22,11 @@ state-aware reservation during DELEGATING, and explicit scheduler start.
 - When transitioning DELEGATING to EXECUTING for reserved assignments, the flow routes the lifecycle transition through the injected kernel; legacy direct-state behavior remains when no kernel is supplied.
 - Added tests for the injected-kernel route and mismatched state-owner rejection.
 - This wires lifecycle transition only: subsequent dispatch-record/start-receipt updates remain sequential state mutations outside a journaled atomic operation. Tests authored, not run locally.
+
+
+## Incremental task registration fix (2026-12-01)
+
+- Found that each add_tasks batch replaced state task_specs instead of preserving earlier batches, while scheduler retained them.
+- TaskFlow now validates existing task_specs identity shape, rejects IDs duplicated across batches, and appends serialized specs instead of replacing the prior list.
+- Added regression tests for two incremental batches (including dependency on an earlier task) and duplicate-ID refusal.
+- Scheduler and state update are still sequential; optimistic revision conflict after scheduler mutation can leave a reconciliation case. Tests authored, not run locally.

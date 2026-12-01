@@ -39,7 +39,7 @@ _ACTIONS = {
     "MALFORMED_TASK_SPEC": ("STOP_AND_INSPECT", True, "Malformed task spec prevents trustworthy reconstruction."),
     "INVALID_TASK_SPECS": ("STOP_AND_INSPECT", True, "Invalid task-spec collection prevents trustworthy reconstruction."),
     "INVALID_DISPATCH_LIST": ("STOP_AND_INSPECT", True, "Invalid dispatch collection prevents trustworthy reconstruction."),
-    "MALFORMED_DISPATCH": ("QUARANTINE_RECORD", True, "Malformed dispatch record is preserved for review."),
+    "MALFORMED_DISPATCH_IDENTITY": ("QUARANTINE_RECORD", True, "Dispatch identity fields are invalid and require review."),\n    "INVALID_SCHEDULER_TASK_ID": ("STOP_AND_INSPECT", True, "Scheduler task identity is invalid."),\n    "INVALID_SCHEDULER_STATUS": ("STOP_AND_INSPECT", True, "Scheduler status is missing or outside the declared vocabulary."),\n    "MALFORMED_DISPATCH": ("QUARANTINE_RECORD", True, "Malformed dispatch record is preserved for review."),
     "MALFORMED_SCHEDULER_RECORD": ("STOP_AND_INSPECT", True, "Malformed scheduler record prevents identity checks."),
     "INVALID_RESULTS": ("STOP_AND_INSPECT", True, "Invalid result collection prevents trustworthy reconciliation."),
     "MALFORMED_RESULT": ("QUARANTINE_RESULT", True, "Malformed result is preserved for review."),

@@ -203,3 +203,9 @@ This ledger records project work cycles as concise decision/outcome/change summa
 - Detects nonterminal scheduler with receipt, terminal scheduler without receipt, divergence and duplicate/malformed receipts.
 - No retry, rollback, mutation or external-work replay; this is diagnostics only and does not provide transactional guarantees.
 - Tests and documentation authored; not run locally.
+
+
+## Cycle 2026-12-01 — unified cycle integrity audit
+- Added a read-only facade composing structural consistency and result receipt diagnostics into a single aggregate report.
+- Aggregate includes component reports, issue codes/count and deterministic stop/review recommendation.
+- No mutation, retry, repair or execution; tests authored and not run locally.

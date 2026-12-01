@@ -233,3 +233,8 @@ This ledger records project work cycles as concise decision/outcome/change summa
 - Added optional journal intent/commit/abort markers to result ingestion, with prepare failure preventing state/scheduler mutation and post-commit marker failure explicitly requiring reconciliation.
 - Journal events contain only compact task/agent/outcome metadata. Protocol is not atomic; crash windows and optional wiring remain.
 - Added focused tests and documentation; tests not executed locally.
+
+
+## Cycle 2026-12-01 — journal result commit sequence inspector
+- Added read-only scanner for journaled PREPARED/COMMITTED/ABORTED markers, detecting pending intents, malformed markers, repeated prepare and unmatched/duplicate terminal markers.
+- Scanner is diagnostic only and does not repair or resume execution. Tests authored, not run locally.

@@ -19,6 +19,7 @@ def make_components():
     scheduler.add_tasks([TaskSpec("t","task")])
     assignment=scheduler.assign("t","agent")
     scheduler.start(assignment.assignment_id)
+    state.update_state({"dispatch_assignments":[{"task_id":"t","agent_id":"agent","assignment_id":assignment.assignment_id,"status":"RUNNING"}]})
     agents=AgentRegistry()
     agents.register(AgentDescriptor("agent","worker",("work",)))
     validator=EvidenceValidator(EvidenceStore())
@@ -34,7 +35,9 @@ def test_compensation_if_scheduler_finish_fails():
     report=ingest_agent_result(result,state=state,scheduler=scheduler,agents=agents,evidence_validator=validator)
     assert not report.accepted
     assert "compensation succeeded" in report.reason
-    assert state.snapshot().checkpoint.state.get("agent_results")==[]
+    snap=state.snapshot().checkpoint.state
+    assert snap.get("agent_results")==[]
+    assert snap["dispatch_assignments"][0]["status"]=="RUNNING"
     scheduler.finish=original
 
 
@@ -54,5 +57,7 @@ def test_compensation_failure_is_explicit():
     assert calls["n"]==2
     assert not report.accepted
     assert "integrity review required" in report.reason
-    assert len(state.snapshot().checkpoint.state["agent_results"])==1
+    snap=state.snapshot().checkpoint.state
+    assert len(snap["agent_results"])==1
+    assert snap["dispatch_assignments"][0]["status"]=="FAILED"
     state.update_state=original

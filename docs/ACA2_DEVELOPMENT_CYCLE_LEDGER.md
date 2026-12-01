@@ -221,3 +221,9 @@ This ledger records project work cycles as concise decision/outcome/change summa
 - Hardened recovery input and event-envelope validation, strict sequence progression, replay allowlist, and checkpoint validation after each replay event.
 - Added audit metadata for checkpoint anchor, final replay sequence and replayed event types.
 - Replay remains candidate-only; no live mutation, external-work replay or auto-resume. Tests authored, not run locally.
+
+
+## Cycle 2026-12-01 — result-ingestion compensation boundary
+- Result ingestion now attempts optimistic rollback of the cycle receipt if scheduler terminalization fails after receipt recording.
+- Failure reports distinguish successful compensation from compensation failure requiring integrity review.
+- Best-effort only: no atomic transaction across state/scheduler/journal; concurrency and journal gaps remain. Tests authored, not run locally.

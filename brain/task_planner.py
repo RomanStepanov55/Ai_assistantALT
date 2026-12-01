@@ -91,6 +91,10 @@ class TaskPlanner:
             if lesson_tokens:
                 overlap = len(goal_tokens & lesson_tokens)
                 score = overlap / max(len(goal_tokens | lesson_tokens), 1)
+                if score == 0.0 and any(str(k).lower() in goal.lower() for k in params):
+                    # The goal names the tuned parameter even when the lesson
+                    # has a generic name; retain the narrow legacy fallback.
+                    score = 0.05
             else:
                 # Compatibility with older records: require an explicit
                 # parameter name to occur in the request, rather than blindly

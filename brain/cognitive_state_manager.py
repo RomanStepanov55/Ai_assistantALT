@@ -49,6 +49,26 @@ class CognitiveStateManager:
     def revision(self) -> int:
         return self._revision
 
+    @property
+    def checkpoint(self) -> CycleCheckpoint:
+        """Defensive checkpoint view kept for existing read-only callers."""
+        payload = deepcopy(self._checkpoint.to_dict())
+        payload["status"] = self._controller.status.value
+        return CycleCheckpoint.from_dict(payload)
+
+    @classmethod
+    def from_checkpoint(cls, checkpoint: CycleCheckpoint, *,
+                        revision: int = 0) -> "CognitiveStateManager":
+        """Restore a manager at an explicit durable revision.
+
+        The revision is runtime metadata, not the checkpoint schema version.
+        """
+        if isinstance(revision, bool) or not isinstance(revision, int) or revision < 0:
+            raise ValueError("revision must be a non-negative integer")
+        manager = cls(checkpoint)
+        manager._revision = revision
+        return manager
+
     def snapshot(self) -> StateSnapshot:
         payload = deepcopy(self._checkpoint.to_dict())
         payload["status"] = self._controller.status.value

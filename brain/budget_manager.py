@@ -50,17 +50,27 @@ class BudgetManager:
             "tokens": self.limits.max_tokens - self.usage.tokens,
         }
 
-    def consume(self, *, steps: int = 0, retries: int = 0, calls: int = 0, tokens: int = 0) -> BudgetUsage:
+    def check(self, *, steps: int = 0, retries: int = 0, calls: int = 0, tokens: int = 0) -> None:
+        """Validate a projected consumption without mutating counters.
+
+        Callers use this before other expensive guards so a budget-exhausted
+        operation is reported deterministically even when a slot is also full.
+        """
         amounts = {"steps": steps, "retries": retries, "calls": calls, "tokens": tokens}
         for name, amount in amounts.items():
             if isinstance(amount, bool) or not isinstance(amount, int) or amount < 0:
                 raise ValueError(f"{name} consumption must be a non-negative integer")
-        projected = {name: getattr(self.usage, name) + amount for name, amount in amounts.items()}
         maximums = {"steps": self.limits.max_steps, "retries": self.limits.max_retries,
                     "calls": self.limits.max_calls, "tokens": self.limits.max_tokens}
-        exceeded = [name for name, value in projected.items() if value > maximums[name]]
+        exceeded = [name for name, amount in amounts.items()
+                    if getattr(self.usage, name) + amount > maximums[name]]
         if exceeded:
             raise BudgetExceeded("budget exhausted: " + ", ".join(exceeded))
+
+    def consume(self, *, steps: int = 0, retries: int = 0, calls: int = 0, tokens: int = 0) -> BudgetUsage:
+        amounts = {"steps": steps, "retries": retries, "calls": calls, "tokens": tokens}
+        self.check(**amounts)
+        projected = {name: getattr(self.usage, name) + amount for name, amount in amounts.items()}
         self.usage = BudgetUsage(**projected)
         return self.usage
 

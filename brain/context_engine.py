@@ -59,6 +59,8 @@ class ContextEngine:
             raise ValueError("token_budget must be a non-negative integer")
         if isinstance(max_items,bool) or not isinstance(max_items,int) or max_items<0:
             raise ValueError("max_items must be a non-negative integer")
+        if max_items == 0:
+            return []
         unique={}
         for item in items:
             if not isinstance(item,ContextItem):

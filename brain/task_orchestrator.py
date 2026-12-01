@@ -139,6 +139,8 @@ class AgentScheduler:
             raise SchedulerError("dependencies are not satisfied")
         if not set(record.spec.required_capabilities).issubset(set(capabilities)):
             raise SchedulerError("agent lacks required capabilities")
+        if self.budget is not None:
+            self.budget.check(steps=1, calls=1)
         active = sum(r.status in {TaskStatus.ASSIGNED, TaskStatus.RUNNING} for r in self._tasks.values())
         if active >= self.max_parallel:
             raise SchedulerError("parallel slot limit reached")
@@ -174,6 +176,20 @@ class AgentScheduler:
         self._refresh_blocked()
         return record.status
 
+    def remove_tasks(self, task_ids: Iterable[str]) -> None:
+        """Remove only untouched queued tasks (registration compensation)."""
+        ids = list(task_ids)
+        if any(not isinstance(tid, str) or not tid.strip() for tid in ids):
+            raise ValueError("task IDs must be non-empty strings")
+        for tid in ids:
+            record = self._tasks.get(tid)
+            if record is None:
+                raise KeyError(tid)
+            if record.status != TaskStatus.QUEUED or record.assignment is not None:
+                raise SchedulerError(f"task cannot be removed in state {record.status.value}")
+        for tid in ids:
+            self._tasks.pop(tid, None)
+
     def cancel(self, task_id: str) -> None:
         if task_id not in self._tasks:
             raise KeyError(task_id)
@@ -187,7 +203,7 @@ class AgentScheduler:
         for record in self._tasks.values():
             if record.assignment and record.assignment.assignment_id == assignment_id:
                 return record
-        raise KeyError(assignment_id)
+        raise SchedulerError(f"unknown assignment: {assignment_id}")
 
     def status(self, task_id: str) -> TaskStatus:
         self._refresh_blocked()

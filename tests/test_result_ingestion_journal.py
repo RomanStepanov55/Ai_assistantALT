@@ -17,6 +17,8 @@ def setup(tmp_path):
     scheduler=AgentScheduler()
     scheduler.add_tasks([TaskSpec("task","task")])
     a=scheduler.assign("task","agent"); scheduler.start(a.assignment_id)
+    state.update_state({"dispatch_assignments":[{"task_id":"task","agent_id":"agent",
+        "assignment_id":a.assignment_id,"status":"RUNNING"}]})
     agents=AgentRegistry(); agents.register(AgentDescriptor("agent","worker",("work",)))
     validator=EvidenceValidator(EvidenceStore())
     store=LocalEventStore(str(tmp_path/"events.sqlite"))

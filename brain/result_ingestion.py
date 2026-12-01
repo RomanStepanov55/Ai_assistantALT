@@ -47,6 +47,21 @@ def ingest_agent_result(result: AgentResult, *, state: CognitiveStateManager,
     if state.status != CycleStatus.EXECUTING:
         raise RuntimeError("result ingestion requires cycle status EXECUTING")
 
+    # Idempotency/duplicate check precedes scheduler eligibility: a repeated
+    # result must be reported as a duplicate, not as an unrelated mismatch.
+    evidence_report = evidence_validator.validate_result(result)
+    snap = state.snapshot()
+    payload = snap.checkpoint.state
+    prior = payload.get("agent_results", [])
+    if not isinstance(prior, list):
+        return IngestionReport(False,result.task_id,result.agent_id,None,
+                               ("cycle state agent_results field is invalid",),evidence_report,None,
+                               "rejected due to malformed cycle state")
+    if any(isinstance(item,dict) and item.get("task_id")==result.task_id for item in prior):
+        return IngestionReport(False,result.task_id,result.agent_id,None,
+                               ("duplicate task result already recorded",),evidence_report,snap.revision,
+                               "rejected as duplicate; no mutation")
+
     descriptor = agents.get(result.agent_id)
     if descriptor is None:
         errors=("agent is not registered",)
@@ -64,19 +79,7 @@ def ingest_agent_result(result: AgentResult, *, state: CognitiveStateManager,
         return IngestionReport(False,result.task_id,result.agent_id,None,tuple(errors),None,None,
                                "rejected before state/scheduler mutation")
 
-    evidence_report=evidence_validator.validate_result(result)
     success=result.status.casefold() in {"ok","success","completed"}
-    snap=state.snapshot()
-    payload=snap.checkpoint.state
-    prior=payload.get("agent_results",[])
-    if not isinstance(prior,list):
-        return IngestionReport(False,result.task_id,result.agent_id,None,
-                               ("cycle state agent_results field is invalid",),evidence_report,None,
-                               "rejected due to malformed cycle state")
-    if any(isinstance(item,dict) and item.get("task_id")==result.task_id for item in prior):
-        return IngestionReport(False,result.task_id,result.agent_id,None,
-                               ("duplicate task result already recorded",),evidence_report,snap.revision,
-                               "rejected as duplicate; no mutation")
     dispatch_prior=payload.get("dispatch_assignments",[])
     if not isinstance(dispatch_prior,list):
         return IngestionReport(False,result.task_id,result.agent_id,None,

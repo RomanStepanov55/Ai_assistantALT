@@ -129,16 +129,23 @@ class TaskScheduler:
         capabilities = set(capabilities)
         if any(not isinstance(c, str) or not c.strip() for c in capabilities):
             raise ValueError("capabilities must be non-empty strings")
-        if self.active_slots >= self.max_slots:
-            return None
-        candidates = self.ready_tasks()
+        ready = self.ready_tasks()
+        candidates = ready
         if task_id is not None:
             candidates = [t for t in candidates if t.task_id == task_id]
         agent_caps = {c.strip() for c in capabilities}
         candidates = [t for t in candidates if set(t.required_capabilities) <= agent_caps]
         if not candidates:
             return None
+        # Do not route around the highest-priority ready task merely because this
+        # caller lacks its capabilities; that would silently invert priority.
+        if task_id is None and candidates[0].task_id != ready[0].task_id:
+            return None
         task = candidates[0]
+        if self.budget is not None:
+            self.budget.check(steps=1, calls=1)
+        if self.active_slots >= self.max_slots:
+            return None
         if self.budget is not None:
             self.budget.consume(steps=1, calls=1)
         self._assignment_counter += 1

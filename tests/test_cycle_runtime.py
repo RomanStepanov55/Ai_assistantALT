@@ -294,6 +294,28 @@ def test_transition_cannot_bypass_verified_completion(tmp_path):
     store.close()
 
 
+def test_committed_operation_newer_than_checkpoint_is_divergence(tmp_path):
+    runtime, store, state, scheduler, evidence = build(tmp_path)
+    runtime.initialize()
+    stale = store.load_runtime_checkpoint("cycle-1")
+    runtime.transition(CycleStatus.UNDERSTANDING, op_id="op-u")
+
+    # Simulate a durable checkpoint that legitimately predates a committed
+    # operation (for example, restored from an older backup).
+    payload = stale["payload"]
+    store._db.execute(
+        "UPDATE runtime_checkpoints SET journal_seq=?, payload=?, checksum=? WHERE cycle_id=?",
+        (stale["journal_seq"], json.dumps(payload),
+         store._checkpoint_checksum(payload, stale["journal_seq"]), "cycle-1"))
+    store._db.commit()
+
+    report = runtime.recover()
+    assert report.restored is True
+    assert report.needs_reconciliation is True
+    assert any("newer than the durable checkpoint" in reason for reason in report.reasons)
+    store.close()
+
+
 def test_budget_refund_rejects_over_refund():
     budget = BudgetManager(BudgetLimits(max_steps=5, max_calls=5))
     budget.consume(steps=1, calls=1)

@@ -169,8 +169,8 @@ All commands run in the worktree on Windows, Python 3.13.1, pytest 9.2.0.
 
 | Suite | Result |
 | --- | --- |
-| `python -m pytest tests -q` | **484 passed** in 19.62 s |
-| `python -m pytest tests/test_cycle_runtime.py -q` | **17 passed** in 1.15 s |
+| `python -m pytest tests -q` | **485 passed** in 20.93 s |
+| `python -m pytest tests/test_cycle_runtime.py -q` | **18 passed** in 1.04 s |
 | ACA2 runtime-adjacent suites (cycle kernel, journal, recovery, task flow, ingestion, scheduler, budget, evidence, verification, reflection, completion) | covered inside the 480 and passing |
 
 `tests/test_cycle_runtime.py` contains:
@@ -191,6 +191,7 @@ All commands run in the worktree on Windows, Python 3.13.1, pytest 9.2.0.
 - aborted operation IDs cannot be reused;
 - crash after snapshot before commit is finalized by recovery;
 - journal divergence beyond the checkpoint requires reconciliation;
+- a committed operation newer than the durable checkpoint is detected;
 - duplicate task/dispatch/receipt and missing-evidence validation;
 - budget refund bounds.
 

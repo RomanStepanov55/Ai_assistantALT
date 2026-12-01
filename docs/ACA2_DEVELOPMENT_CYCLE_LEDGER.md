@@ -292,7 +292,7 @@ This ledger records project work cycles as concise decision/outcome/change summa
 - Fixed transition-intent ordering: state transitions first, journal second. A rejected transition leaves no false intent for recovery to treat as fact.
 - Added checkpoint validation (identity, anchor, revision, lifecycle, budget, assignments, receipts, evidence, duplicates, gaps) and conservative recovery that classifies PREPARED/APPLIED/COMMITTED/ABORTED and never replays external work.
 - Added scheduler bookkeeping reconstruction from declared state and bounded budget refunds for provable compensation.
-- Added 17 deterministic tests, including crash-after-snapshot recovery, persistence failure, journal divergence, checkpoint corruption and duplicate detection.
-- Verification: `python -m pytest tests -q` -> 484 passed in 19.62 s; `tests/test_cycle_runtime.py` -> 16 passed.
+- Added 18 deterministic tests, including crash-after-snapshot recovery, persistence failure, journal divergence, checkpoint corruption and duplicate detection.
+- Verification: `python -m pytest tests -q` -> 485 passed in 20.93 s; `tests/test_cycle_runtime.py` -> 16 passed.
 - Runtime commit `57fb60e`; baseline commit `2ca9470`; branch `aca2-runtime` tracking `origin/brain-v2`.
 - Open: no distributed atomicity claim; in-memory evidence between checkpoints; no operator reconciliation command; no real process-crash or multi-process concurrency test.

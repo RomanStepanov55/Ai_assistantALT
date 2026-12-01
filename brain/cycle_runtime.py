@@ -649,6 +649,9 @@ class CycleRuntime:
             state_name = op["state"]
             if state_name == "COMMITTED":
                 committed.append(op["op_id"])
+                if op["prepare_seq"] > anchor:
+                    reasons.append(
+                        f"committed operation {op['op_id']} is newer than the durable checkpoint")
             elif state_name == "ABORTED":
                 aborted.append(op["op_id"])
             elif state_name == "PREPARED":

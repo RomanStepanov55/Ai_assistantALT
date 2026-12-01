@@ -17,7 +17,7 @@ killed before a SQLite commit, described below).
 | An interrupted append leaves no partial journal row | proven by test: real subprocess exits before commit, SQLite rolls back |
 | Concurrent journal appends stay one chain | proven by test: two connections, interleaved appends; pre-fix fork is inferred from deferred-transaction semantics, not reproduced |
 | No distributed atomicity | not tested / explicitly out of scope |
-| Multi-wave task DAG execution works | **not tested: known OPEN defect O1** |
+| Multi-wave task DAG execution works | **proven by test since `ACA2_MULTI_WAVE_2026-12-01.md`**: O1 fixed; three-wave scenario runs in one cycle |
 
 ## Mutation-boundary matrix
 
@@ -27,7 +27,7 @@ Every boundary was inspected in source and probed by at least one test.
 | --- | --- | --- | --- | --- |
 | lifecycle transition | state + journal | controller legality, revision guard, no raw `VERIFYING`/`REFLECTING`/`COMPLETED` | journal failure becomes `PartialEffectError`; operation stays `APPLIED` | `test_runtime_adversarial.py`, `test_runtime_faults.py` |
 | task registration | scheduler then state | unique IDs, `PLANNING`, revision guard | state rejection removes scheduler tasks; failed compensation escalates | `test_runtime_faults.py` |
-| dispatch reservation | planner + scheduler + state + budget | coordinator route, capability match, DAG, slots, budget check, state revision | reservation cancelled and budget refunded only after provable cancel; unprovable compensation escalates | `test_runtime_adversarial.py` A |
+| dispatch reservation | planner + scheduler + state + budget | coordinator route, capability match, DAG, slots, budget check, state revision, `DELEGATING`/`EXECUTING` window | reservation released and budget refunded only after provable release; unprovable compensation escalates; a later wave is only planned when the previous one is resolved | `test_runtime_adversarial.py` A, `test_runtime_wave_faults.py` |
 | assignment start | state + scheduler | declared dispatch record, scheduler `ASSIGNED`, task/agent identity match | precondition checked before any mutation; later failure is a partial effect | `test_runtime_adversarial.py` B |
 | result ingestion | validator + state + scheduler + journal | registered agent, started assignment, duplicate check, identity match | receipt write failure closes the `result_commit_prepared` marker; scheduler failure compensates receipts | `test_runtime_faults.py`, long scenario |
 | budget | `BudgetManager` shared with scheduler | check-before-consume, no negative/overrun, refund only after cancel | dispatch rejected before reservation | `test_runtime_adversarial.py` E |
@@ -38,7 +38,7 @@ Every boundary was inspected in source and probed by at least one test.
 | journal append | `LocalEventStore` | hash chain, `BEGIN IMMEDIATE`, rowid/sequence check | fork detected at append or `verify()` | `test_runtime_faults.py` H, `test_runtime_adversarial.py` H |
 | operation apply/commit | `LocalEventStore` | state machine (`PREPARED -> APPLIED -> COMMITTED`, `ABORTED` only from `PREPARED`) | apply/commit failure leaves `PREPARED`/`APPLIED` for recovery | `test_runtime_faults.py` |
 | checkpoint | `LocalEventStore` runtime checkpoint | checksum, anchor, revision, SHA-256 | persistence failure leaves `APPLIED` behind the anchor | `test_runtime_faults.py` |
-| recovery | runtime bookkeeping | verify chain, load checkpoint, validate snapshot, classify operations, never replay | refusals and incomplete operations are explicit; committed+durable `APPLIED` is finalized | `test_runtime_recovery_stress.py` |
+| recovery | runtime bookkeeping | verify chain, load checkpoint, validate snapshot, classify operations, call read-only reconciliation, never replay | refusals and incomplete operations are explicit; committed+durable `APPLIED` is finalized; a failed finalization stays `APPLIED` | `test_runtime_recovery_stress.py`, `test_runtime_wave_faults.py` |
 
 ## Machine-checkable invariants
 
@@ -141,10 +141,10 @@ auditor is clean.
 
 | ID | Severity | Item |
 | --- | --- | --- |
-| O1 | **most critical remaining** | A task that depends on another task cannot be dispatched: `dispatch_task` requires `DELEGATING`, but the first `start_assignment` moves the cycle to `EXECUTING`. Any same-cycle DAG with dependencies is therefore unreachable. Confirmed by construction; not fixed because it needs a lifecycle decision (allow dispatch while `EXECUTING` or add a "next wave" operation). |
+| O1 | **fixed (2026-12-01)** | Same-cycle DAG with dependencies was unreachable because `dispatch_task` required `DELEGATING` and the first start moves the cycle to `EXECUTING`. Fixed by allowing reservations in `DELEGATING` or `EXECUTING`, adding a deterministic wave planner, a start batch, cancellation with refund, and reconciliation; see `ACA2_MULTI_WAVE_2026-12-01.md`. |
 | O2 | high | No distributed atomicity: SQLite is the only durable authority; owners are in-memory. |
 | O3 | high | Evidence is in-memory between checkpoints; recovery reconstructs it from the last snapshot only. |
-| O4 | medium | No operator reconciliation command for `APPLIED`/`PREPARED` operations; recovery reports them but cannot resolve them. |
+| O4 | medium | Recovery reports `APPLIED`/`PREPARED` operations and `CycleRuntime.reconcile()` proposes finalization candidates, but there is no mutating operator command yet; recovery remains the only writer. |
 | O5 | medium | Recovery trusts the checksummed runtime checkpoint payload; it does not cross-check it against full journal replay (`RecoveryManager` remains a separate legacy path). |
 | O6 | medium | No multi-process test of concurrent runtime operations; only journal appends are multi-connection tested. |
 | O7 | medium | Budget accounting is caller-reported; the scheduler debits reservations but execution-time tokens are not measured. |

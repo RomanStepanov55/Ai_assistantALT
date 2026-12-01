@@ -42,9 +42,17 @@ def test_compensation_failure_is_explicit():
     state,scheduler,agents,validator,assignment=make_components()
     scheduler.finish=lambda *args,**kwargs: (_ for _ in ()).throw(RuntimeError("forced"))
     original=state.update_state
-    state.update_state=lambda *args,**kwargs: (_ for _ in ()).throw(RuntimeError("forced"))
+    calls={"n":0}
+    def fail_compensation(*args,**kwargs):
+        calls["n"]+=1
+        if calls["n"]==2:
+            raise RuntimeError("forced compensation failure")
+        return original(*args,**kwargs)
+    state.update_state=fail_compensation
     result=AgentResult(task_id="t",agent_id="agent",status="success")
     report=ingest_agent_result(result,state=state,scheduler=scheduler,agents=agents,evidence_validator=validator)
+    assert calls["n"]==2
     assert not report.accepted
     assert "integrity review required" in report.reason
+    assert len(state.snapshot().checkpoint.state["agent_results"])==1
     state.update_state=original

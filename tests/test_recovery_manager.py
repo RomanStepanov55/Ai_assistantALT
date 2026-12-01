@@ -17,6 +17,8 @@ class TestRecoveryManager(unittest.TestCase):
         result=RecoveryManager().recover(self.store,"c")
         self.assertEqual(result["checkpoint"].state,{"x":1})
         self.assertEqual(result["replayed_events"],1)
+        self.assertEqual(result["anchor_seq"],0)
+        self.assertEqual(result["last_replayed_seq"],1)
     def test_unknown_event_fails_closed(self):
         self.store.append("c","execute_external",{"operation":"do"})
         with self.assertRaises(ReplayError): RecoveryManager().recover(self.store,"c")
@@ -25,15 +27,25 @@ class TestRecoveryManager(unittest.TestCase):
         with self.assertRaises(ReplayError): RecoveryManager().recover(self.store,"c")
     def test_steps_validated(self):
         self.store.append("c","steps_updated",{"completed":["a"],"pending":["a"]})
-        with self.assertRaises(ValueError): RecoveryManager().recover(self.store,"c")
+        with self.assertRaises(ReplayError): RecoveryManager().recover(self.store,"c")
     def test_execution_requires_reconciliation(self):
         self.store.append("c","lifecycle_transition",{"target":"UNDERSTANDING"})
         self.store.append("c","lifecycle_transition",{"target":"RETRIEVING"})
         self.store.append("c","lifecycle_transition",{"target":"REASONING"})
         self.store.append("c","lifecycle_transition",{"target":"PLANNING"})
+        self.store.append("c","lifecycle_transition",{"target":"DELEGATING"})
         self.store.append("c","lifecycle_transition",{"target":"EXECUTING"})
         result=RecoveryManager().recover(self.store,"c")
         self.assertTrue(result["needs_reconciliation"])
+        self.assertEqual(result["replayed_events"],6)
+    def test_malformed_envelope_fails(self):
+        self.store.append("c","state_patch",{"patch":{"x":1}})
+        real=self.store.events
+        self.store.events=lambda **kw:[dict(real(**kw)[0],seq=0)]
+        with self.assertRaises(ReplayError): RecoveryManager().recover(self.store,"c")
+    def test_bad_checkpoint_is_wrapped(self):
+        self.store.save_checkpoint("c",{"broken":True})
+        with self.assertRaises(ReplayError): RecoveryManager().recover(self.store,"c")
 
 
 if __name__=="__main__": unittest.main()

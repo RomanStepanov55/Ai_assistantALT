@@ -65,3 +65,22 @@ def test_task_flow_rejects_kernel_with_different_state():
     other=CognitiveStateManager.create("other","goal")
     with pytest.raises(ValueError):
         CycleTaskFlow(s,sched,coords,agents,kernel=CycleKernel(other))
+
+
+def test_task_flow_preserves_incremental_task_batches():
+    s,sched,agents,coords=prepared()
+    flow=CycleTaskFlow(s,sched,coords,agents)
+    flow.add_tasks([TaskSpec("first","first task")])
+    flow.add_tasks([TaskSpec("second","second task",dependencies=("first",))])
+    task_specs=s.checkpoint.state["task_specs"]
+    assert [record["task_id"] for record in task_specs]==["first","second"]
+    assert set(sched.snapshot())=={"first","second"}
+
+
+def test_task_flow_rejects_duplicate_task_id_across_batches():
+    s,sched,agents,coords=prepared()
+    flow=CycleTaskFlow(s,sched,coords,agents)
+    flow.add_tasks([TaskSpec("first","first task")])
+    with pytest.raises(RuntimeError):
+        flow.add_tasks([TaskSpec("first","duplicate task")])
+    assert [record["task_id"] for record in s.checkpoint.state["task_specs"]]==["first"]

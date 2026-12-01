@@ -93,15 +93,32 @@ class LocalEventStore:
                            "payload": payload, "prev_hash": prev_hash})
         return hashlib.sha256(data.encode("utf-8")).hexdigest()
 
+    def _begin_write(self) -> None:
+        """Serialize writers so the hash chain cannot fork under concurrency.
+
+        Without an immediate write lock two connections can read the same tail
+        and both append ``tail+1``; the second insert then gets a different
+        autoincrement rowid than the sequence used to compute its hash, and the
+        journal only discovers the damage later at ``verify()``. Taking the
+        write lock before reading the tail makes the read+insert one critical
+        section (single SQLite database; still not a distributed transaction).
+        """
+        if not self._db.in_transaction:
+            self._db.execute("BEGIN IMMEDIATE")
+
     def _append_tx(self, cycle_id: str, event_type: str, payload: dict) -> dict:
         """Append inside the caller's transaction (no implicit commit)."""
         encoded = _canonical(payload)
+        self._begin_write()
         row = self._db.execute("SELECT seq,event_hash FROM events ORDER BY seq DESC LIMIT 1").fetchone()
         prev_hash = row[1] if row else self.GENESIS
         seq = (row[0] + 1) if row else 1
         event_hash = self._hash(seq, cycle_id, event_type, encoded, prev_hash)
-        self._db.execute("INSERT INTO events(cycle_id,event_type,payload,prev_hash,event_hash) VALUES(?,?,?,?,?)",
-                         (cycle_id, event_type, encoded, prev_hash, event_hash))
+        cursor = self._db.execute(
+            "INSERT INTO events(cycle_id,event_type,payload,prev_hash,event_hash) VALUES(?,?,?,?,?)",
+            (cycle_id, event_type, encoded, prev_hash, event_hash))
+        if cursor.lastrowid != seq:
+            raise IntegrityError("journal sequence diverged from its hash position")
         return {"seq": seq, "cycle_id": cycle_id, "event_type": event_type,
                 "payload": json.loads(encoded), "prev_hash": prev_hash, "event_hash": event_hash}
 
@@ -146,11 +163,12 @@ class LocalEventStore:
             raise ValueError("cycle_id must be non-empty")
         if not isinstance(payload, dict):
             raise TypeError("checkpoint payload must be a dict")
-        self.verify()
         encoded = _canonical(payload)
-        row = self._db.execute("SELECT seq,event_hash FROM events WHERE cycle_id=? ORDER BY seq DESC LIMIT 1", (cycle_id,)).fetchone()
-        seq, event_hash = row if row else (0, self.GENESIS)
         with self._db:
+            self._begin_write()
+            self.verify()
+            row = self._db.execute("SELECT seq,event_hash FROM events WHERE cycle_id=? ORDER BY seq DESC LIMIT 1", (cycle_id,)).fetchone()
+            seq, event_hash = row if row else (0, self.GENESIS)
             self._db.execute("INSERT INTO checkpoints(cycle_id,seq,payload,event_hash) VALUES(?,?,?,?) ON CONFLICT(cycle_id) DO UPDATE SET seq=excluded.seq,payload=excluded.payload,event_hash=excluded.event_hash",
                              (cycle_id, seq, encoded, event_hash))
         return {"cycle_id": cycle_id, "seq": seq, "payload": json.loads(encoded), "event_hash": event_hash}
@@ -291,7 +309,7 @@ class LocalEventStore:
             return self.get_operation(op_id)
 
     def commit_operation(self, op_id: str, result: Optional[dict] = None) -> dict:
-        """Terminal success marker; idempotent for an identical retry."""
+        """Terminal success marker; requires APPLIED. Idempotent for a retry."""
         with self._db:
             record = self._require_operation(op_id)
             if record["state"] == "COMMITTED":
@@ -301,6 +319,11 @@ class LocalEventStore:
                 return record
             if record["state"] == "ABORTED":
                 raise OperationStateError(f"operation {op_id} was aborted")
+            if record["state"] == "PREPARED":
+                # Committing without an apply would record an effect that no
+                # owner accepted. It must be applied (or aborted) first.
+                raise OperationStateError(
+                    f"operation {op_id} cannot be committed before it is applied")
             if result is not None:
                 if record["state"] == "APPLIED" and record["result"] != result:
                     raise OperationConflict(
@@ -317,7 +340,7 @@ class LocalEventStore:
             return self.get_operation(op_id)
 
     def abort_operation(self, op_id: str, reason: str) -> dict:
-        """Terminal failure marker; aborted operations are never replayed."""
+        """Terminal failure marker for a PREPARED attempt. Never for APPLIED."""
         if not isinstance(reason, str) or not reason.strip():
             raise ValueError("reason must be non-empty")
         with self._db:
@@ -326,6 +349,11 @@ class LocalEventStore:
                 return record
             if record["state"] == "COMMITTED":
                 raise OperationStateError(f"operation {op_id} is already committed")
+            if record["state"] == "APPLIED":
+                # Owners may already hold the effect. Marking it ABORTED would
+                # erase the only signal that reconciliation is required.
+                raise OperationStateError(
+                    f"operation {op_id} was applied and cannot be aborted; reconcile it")
             event = self._append_tx(record["cycle_id"], "operation_aborted",
                                     {"op_id": op_id, "kind": record["kind"],
                                      "reason": reason.strip()})
@@ -355,14 +383,17 @@ class LocalEventStore:
             raise ValueError("revision must be a non-negative integer")
         if extras is not None and not isinstance(extras, dict):
             raise TypeError("extras must be a dict or None")
-        self.verify()
-        row = self._db.execute(
-            "SELECT seq FROM events WHERE cycle_id=? ORDER BY seq DESC LIMIT 1", (cycle_id,)
-        ).fetchone()
-        journal_seq = row[0] if row else 0
+        if checkpoint.get("cycle_id") != cycle_id:
+            raise ValueError("checkpoint identity must match the cycle being saved")
         payload = {"checkpoint": checkpoint, "revision": revision, "extras": extras or {}}
-        checksum = self._checkpoint_checksum(payload, journal_seq)
         with self._db:
+            self._begin_write()
+            self.verify()
+            row = self._db.execute(
+                "SELECT seq FROM events WHERE cycle_id=? ORDER BY seq DESC LIMIT 1", (cycle_id,)
+            ).fetchone()
+            journal_seq = row[0] if row else 0
+            checksum = self._checkpoint_checksum(payload, journal_seq)
             self._db.execute(
                 "INSERT INTO runtime_checkpoints(cycle_id,journal_seq,payload,checksum,updated_at) "
                 "VALUES(?,?,?,?,?) ON CONFLICT(cycle_id) DO UPDATE SET "

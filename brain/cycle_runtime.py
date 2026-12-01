@@ -21,7 +21,7 @@ from .budget_manager import BudgetManager
 from .cognitive_state_manager import CognitiveStateManager
 from .contracts import AgentResult, CycleCheckpoint, CycleStatus
 from .coordinator_registry import CoordinatorRegistry
-from .cycle_dispatch import dispatch_into_cycle
+from .cycle_dispatch import DispatchCompensationError, dispatch_into_cycle
 from .cycle_journal_bridge import CycleJournalBridge
 from .reflection_entry import enter_reflection
 from .completion_entry import complete_cycle
@@ -29,7 +29,8 @@ from .evidence_store import EvidenceStore
 from .evidence_validator import EvidenceValidator
 from .local_event_store import LocalEventStore
 from .result_ingestion import ingest_agent_result
-from .task_orchestrator import AgentScheduler, TaskSpec
+from .task_orchestrator import AgentScheduler, TaskSpec, TaskStatus
+from .verification_entry import enter_verification
 
 
 class RuntimeTransactionError(RuntimeError):
@@ -72,6 +73,7 @@ class RuntimeRecoveryReport:
     incomplete_operations: tuple
     needs_reconciliation: bool
     reasons: tuple
+    restored_scheduler: Optional[AgentScheduler] = None
 
 
 def _task_specs_from_state(state: CognitiveStateManager) -> tuple:
@@ -146,6 +148,13 @@ class CycleRuntime:
         self.validator = validator
         self.agents = agents
         self.coordinators = coordinators
+        if budget is not None:
+            # Budget must be enforced at the scheduler boundary. A runtime-level
+            # counter that the scheduler never debits is a bypass, not a guard.
+            if scheduler.budget is None:
+                scheduler.budget = budget
+            elif scheduler.budget is not budget:
+                raise ValueError("runtime and scheduler must share one BudgetManager")
 
     @property
     def cycle_id(self) -> str:
@@ -171,6 +180,7 @@ class CycleRuntime:
             extras["evidence"] = self.evidence.snapshot()
         if self.budget is not None:
             extras["budget"] = self.budget.snapshot()
+        extras["scheduler"] = {"max_parallel": self.scheduler.max_parallel}
         self.journal.checkpoint(self.state)
         self.store.save_runtime_checkpoint(
             self.cycle_id,
@@ -258,6 +268,8 @@ class CycleRuntime:
             raise RuntimeError("COMPLETED requires complete(); a raw transition may not bypass verification")
         if target is CycleStatus.REFLECTING:
             raise RuntimeError("REFLECTING requires reflect(); a raw transition may not skip criteria evaluation")
+        if target is CycleStatus.VERIFYING:
+            raise RuntimeError("VERIFYING requires verify(); a raw transition may not skip the execution barrier")
         request = {"target": target.value, "reason": reason,
                    "success_criteria_met": success_criteria_met,
                    "verification_passed": verification_passed}
@@ -270,14 +282,36 @@ class CycleRuntime:
                                   expected_revision=snap.revision)
             # Journal only after the guard accepted the transition: an intent
             # must never survive as a fact the state did not reach.
-            self.journal.transition(self.state, target, reason=reason,
-                                    success_criteria_met=success_criteria_met,
-                                    verification_passed=verification_passed)
+            try:
+                self.journal.transition(self.state, target, reason=reason,
+                                        success_criteria_met=success_criteria_met,
+                                        verification_passed=verification_passed)
+            except Exception as exc:
+                # The state already moved; an ABORTED record would hide that.
+                raise PartialEffectError(
+                    "cycle state transitioned but its journal entry failed") from exc
             return {"status": self.state.status.value,
                     "previous": snap.checkpoint.status.value,
                     "revision": self.state.revision}
 
         return self._run(op_id, "lifecycle_transition", request, mutate)
+
+    def verify(self, *, op_id: str, reason: str = "") -> RuntimeReport:
+        """Enter VERIFYING only through the scheduler execution barrier."""
+        request = {"reason": reason}
+
+        def mutate():
+            report = enter_verification(self.state, self.scheduler)
+            return {
+                "entered": report.entered,
+                "status": self.state.status.value,
+                "reason": report.reason,
+                "unfinished": list(report.barrier.unfinished),
+                "failed": list(report.barrier.failed),
+                "revision": self.state.revision,
+            }
+
+        return self._run(op_id, "enter_verification", request, mutate)
 
     def register_tasks(self, tasks: Iterable[TaskSpec], *, op_id: str) -> RuntimeReport:
         tasks = tuple(tasks)
@@ -309,12 +343,14 @@ class CycleRuntime:
             try:
                 self.state.update_state({"task_specs": existing + list(request["tasks"])},
                                         expected_revision=revision)
-            except Exception:
+            except Exception as exc:
                 try:
                     self.scheduler.remove_tasks(incoming_ids)
-                except Exception:
-                    pass
-                raise
+                except Exception as comp_exc:
+                    raise PartialEffectError(
+                        "tasks were added to the scheduler but cycle state rejected them "
+                        "and compensation failed") from comp_exc
+                raise exc
             return {"task_ids": list(incoming_ids), "revision": self.state.revision}
 
         return self._run(op_id, "register_tasks", request, mutate)
@@ -332,9 +368,13 @@ class CycleRuntime:
             specs = {spec.task_id: spec for spec in _task_specs_from_state(self.state)}
             if task_id not in specs:
                 raise RuntimeTransactionError(f"task {task_id} is not declared in cycle state")
-            result = dispatch_into_cycle(specs[task_id], state=self.state,
-                                         coordinators=self.coordinators,
-                                         agents=self.agents, scheduler=self.scheduler)
+            try:
+                result = dispatch_into_cycle(specs[task_id], state=self.state,
+                                             coordinators=self.coordinators,
+                                             agents=self.agents, scheduler=self.scheduler)
+            except DispatchCompensationError as exc:
+                raise PartialEffectError(
+                    "dispatch reservation was not fully compensated") from exc
             if not result.reserved:
                 raise RuntimeError(f"dispatch rejected: {result.plan.reason}")
             assignment = result.plan.assignment
@@ -362,13 +402,36 @@ class CycleRuntime:
                        for r in records):
                 raise RuntimeTransactionError(
                     "assignment has no declared dispatch record; refusing to start")
+            # Validate the scheduler precondition before any owner is mutated.
+            # A later failure must then be a partial effect, never a clean abort.
+            declared = next(r for r in records
+                            if isinstance(r, dict) and r.get("assignment_id") == assignment_id)
+            scheduler_view = self.scheduler.snapshot()
+            candidate = [(task_id, task) for task_id, task in scheduler_view.items()
+                         if task.get("assignment_id") == assignment_id]
+            if len(candidate) != 1 or candidate[0][1].get("status") != "ASSIGNED":
+                raise RuntimeTransactionError(
+                    "assignment is not in an ASSIGNED scheduler state; refusing to start")
+            scheduled_task_id, scheduled = candidate[0]
+            if (scheduled_task_id != declared.get("task_id")
+                    or scheduled.get("agent_id") != declared.get("agent_id")):
+                raise RuntimeTransactionError(
+                    "scheduler assignment identity does not match the declared dispatch record")
             if self.state.status == CycleStatus.DELEGATING:
-                self.state.transition(CycleStatus.EXECUTING,
-                                      reason="assignments ready to start",
-                                      expected_revision=snap.revision)
-                self.journal.transition(self.state, CycleStatus.EXECUTING,
-                                        reason="assignments ready to start")
-            started = self.scheduler.start(assignment_id)
+                try:
+                    self.state.transition(CycleStatus.EXECUTING,
+                                          reason="assignments ready to start",
+                                          expected_revision=snap.revision)
+                    self.journal.transition(self.state, CycleStatus.EXECUTING,
+                                            reason="assignments ready to start")
+                except Exception as exc:
+                    raise PartialEffectError(
+                        "cycle state moved toward EXECUTING but journaling or validation failed") from exc
+            try:
+                started = self.scheduler.start(assignment_id)
+            except Exception as exc:
+                raise PartialEffectError(
+                    "cycle state changed but the scheduler assignment could not start") from exc
             try:
                 snap = self.state.snapshot()
                 records = snap.checkpoint.state.get("dispatch_assignments", [])
@@ -393,11 +456,11 @@ class CycleRuntime:
                     "execution_started_assignment_ids": list(dict.fromkeys(
                         prior_ids + [started.assignment_id])),
                 }, expected_revision=snap.revision)
-            except Exception:
+            except Exception as exc:
                 # Scheduler start cannot be undone safely; surface a partial
                 # effect so the operation is left APPLIED, not silently aborted.
                 raise PartialEffectError(
-                    "scheduler assignment started but cycle state update failed")
+                    "scheduler assignment started but cycle state update failed") from exc
             return {"assignment_id": started.assignment_id, "task_id": started.task_id,
                     "agent_id": started.agent_id, "status": started.status.value,
                     "revision": self.state.revision}
@@ -412,6 +475,19 @@ class CycleRuntime:
         request = _result_request(result)
 
         def mutate() -> dict:
+            snap = self.state.snapshot()
+            started_ids = snap.checkpoint.state.get("execution_started_assignment_ids", [])
+            if not isinstance(started_ids, list):
+                raise RuntimeTransactionError("execution_started_assignment_ids is malformed")
+            scheduler_view = self.scheduler.snapshot()
+            task = scheduler_view.get(result.task_id)
+            if task is None:
+                raise RuntimeTransactionError("result has no scheduler assignment")
+            if task.get("assignment_id") not in started_ids:
+                raise RuntimeTransactionError(
+                    "result ingestion requires a start record for the assignment")
+            if task.get("status") == "ASSIGNED":
+                raise RuntimeError("result ingestion requires a started (RUNNING) assignment")
             report = ingest_agent_result(
                 result, state=self.state, scheduler=self.scheduler, agents=self.agents,
                 evidence_validator=self.validator, journal_bridge=self.journal)
@@ -455,7 +531,11 @@ class CycleRuntime:
         request = {}
 
         def mutate():
-            report = complete_cycle(self.state, expected_revision=self.state.revision)
+            if self.evidence is None:
+                raise RuntimeError(
+                    "completion requires an evidence store to revalidate the recorded criteria")
+            report = complete_cycle(self.state, expected_revision=self.state.revision,
+                                    evidence=self.evidence, scheduler=self.scheduler)
             return {"completed": report.completed, "status": self.state.status.value,
                     "reason": report.reason, "revision": self.state.revision}
 
@@ -526,6 +606,7 @@ class CycleRuntime:
             reasons.append("task_specs is not a list")
             specs = []
         spec_ids = []
+        specs_by_id = {}
         for spec in specs:
             if not isinstance(spec, dict):
                 reasons.append("task specification is not a dict")
@@ -537,11 +618,15 @@ class CycleRuntime:
             if task_id in spec_ids:
                 reasons.append(f"duplicate task specification: {task_id}")
             spec_ids.append(task_id)
+            specs_by_id[task_id] = spec
         dispatch = state.get("dispatch_assignments", [])
         if not isinstance(dispatch, list):
             reasons.append("dispatch_assignments is not a list")
             dispatch = []
+        valid_statuses = {status.value for status in TaskStatus}
         seen_tasks, seen_assignments = set(), set()
+        dispatch_by_task = {}
+        dispatch_status = {}
         for assignment in dispatch:
             if not isinstance(assignment, dict):
                 reasons.append("dispatch assignment is not a dict")
@@ -549,6 +634,9 @@ class CycleRuntime:
             task_id = assignment.get("task_id")
             assignment_id = assignment.get("assignment_id")
             agent_id = assignment.get("agent_id")
+            status = assignment.get("status")
+            if status not in valid_statuses:
+                reasons.append(f"dispatch record has an invalid status for task: {task_id}")
             if task_id not in spec_ids:
                 reasons.append(f"dispatch record references undeclared task: {task_id}")
             if not isinstance(assignment_id, str) or not assignment_id.strip():
@@ -561,12 +649,16 @@ class CycleRuntime:
                 reasons.append(f"dispatch record has no agent for task: {task_id}")
             if task_id in seen_tasks:
                 reasons.append(f"duplicate dispatch record for task: {task_id}")
+            else:
+                dispatch_by_task[task_id] = assignment
+                dispatch_status[task_id] = status
             seen_tasks.add(task_id)
         results = state.get("agent_results", [])
         if not isinstance(results, list):
             reasons.append("agent_results is not a list")
             results = []
         seen_results = set()
+        receipts_by_task = {}
         for receipt in results:
             if not isinstance(receipt, dict):
                 reasons.append("agent result receipt is not a dict")
@@ -577,6 +669,8 @@ class CycleRuntime:
                 continue
             if task_id in seen_results:
                 reasons.append(f"duplicate agent result receipt: {task_id}")
+            else:
+                receipts_by_task[task_id] = receipt
             seen_results.add(task_id)
             if task_id not in seen_tasks:
                 reasons.append(f"agent result receipt has no dispatch record: {task_id}")
@@ -584,9 +678,43 @@ class CycleRuntime:
         if not isinstance(started, list):
             reasons.append("execution_started_assignment_ids is not a list")
             started = []
+        started_set = set()
         for assignment_id in started:
+            if not isinstance(assignment_id, str) or not assignment_id.strip():
+                reasons.append("started assignment IDs must be non-empty strings")
+                continue
+            if assignment_id in started_set:
+                reasons.append(f"duplicate started assignment ID: {assignment_id}")
+            started_set.add(assignment_id)
             if assignment_id not in seen_assignments:
                 reasons.append(f"started assignment has no dispatch record: {assignment_id}")
+        # Cross-check the two owners: a terminal task without a receipt, or a
+        # receipt attached to a non-terminal task, means state and scheduler
+        # diverged even though each looked individually well-formed.
+        for task_id, status in dispatch_status.items():
+            assignment_id = dispatch_by_task[task_id].get("assignment_id")
+            dependencies = specs_by_id.get(task_id, {}).get("dependencies", [])
+            if status in {"ASSIGNED", "RUNNING", "SUCCEEDED", "FAILED"}:
+                unmet = [dependency for dependency in dependencies
+                         if dispatch_status.get(dependency) != "SUCCEEDED"]
+                if unmet:
+                    reasons.append(
+                        f"task {task_id} is {status} with unsatisfied dependencies: {sorted(unmet)}")
+            if status in {"RUNNING", "SUCCEEDED", "FAILED"} and assignment_id not in started_set:
+                reasons.append(f"task {task_id} is {status} without a recorded start")
+            receipt = receipts_by_task.get(task_id)
+            if status in {"SUCCEEDED", "FAILED"}:
+                if receipt is None:
+                    reasons.append(f"terminal task has no result receipt: {task_id}")
+                else:
+                    success = str(receipt.get("status", "")).casefold() in {"ok", "success", "completed"}
+                    if status == "SUCCEEDED" and not success:
+                        reasons.append(f"task {task_id} is SUCCEEDED but its receipt reports failure")
+                    elif status == "FAILED" and success:
+                        reasons.append(f"task {task_id} is FAILED but its receipt reports success")
+        for task_id in receipts_by_task:
+            if dispatch_status.get(task_id) not in {"SUCCEEDED", "FAILED"}:
+                reasons.append(f"result receipt for non-terminal task: {task_id}")
         if evidence is not None:
             missing = [ref for ref in checkpoint.evidence_ids
                        if evidence.get(ref) is None]
@@ -635,6 +763,19 @@ class CycleRuntime:
             reasons.append(f"runtime auxiliary snapshot is invalid: {type(exc).__name__}")
         reasons.extend(self._validate_snapshot(payload, checkpoint, evidence, budget))
         restored_state = CognitiveStateManager.from_checkpoint(checkpoint, revision=revision)
+        restored_scheduler = None
+        try:
+            scheduler_extras = extras.get("scheduler") if isinstance(extras, dict) else None
+            max_parallel = 1
+            if isinstance(scheduler_extras, dict):
+                max_parallel = scheduler_extras.get("max_parallel", 1)
+            if (isinstance(max_parallel, bool) or not isinstance(max_parallel, int)
+                    or not 1 <= max_parallel <= 5):
+                raise ValueError("scheduler max_parallel is invalid")
+            restored_scheduler = self.build_scheduler_from_state(
+                restored_state, max_parallel=max_parallel, budget=budget)
+        except Exception as exc:
+            reasons.append(f"scheduler bookkeeping could not be reconstructed: {type(exc).__name__}")
         anchor = loaded["journal_seq"]
         committed, aborted, incomplete = [], [], []
         try:
@@ -647,20 +788,29 @@ class CycleRuntime:
             reasons.append("operation sequence is not strictly increasing")
         for op in operations:
             state_name = op["state"]
+            result = op.get("result") or {}
+            op_revision = result.get("revision")
             if state_name == "COMMITTED":
                 committed.append(op["op_id"])
                 if op["prepare_seq"] > anchor:
                     reasons.append(
                         f"committed operation {op['op_id']} is newer than the durable checkpoint")
+                if isinstance(op_revision, int) and not isinstance(op_revision, bool) and op_revision > revision:
+                    reasons.append(
+                        f"committed operation {op['op_id']} is newer than the checkpoint revision")
             elif state_name == "ABORTED":
                 aborted.append(op["op_id"])
             elif state_name == "PREPARED":
                 incomplete.append(op["op_id"])
                 reasons.append(f"operation {op['op_id']} was prepared but never applied")
             elif state_name == "APPLIED":
-                result = op.get("result") or {}
                 already_durable = (op.get("applied_seq") is not None
                                    and op["applied_seq"] <= anchor)
+                # The snapshot must also be at or beyond the revision the
+                # operation recorded; otherwise the anchor is newer but the
+                # state predates the effect.
+                if not isinstance(op_revision, int) or isinstance(op_revision, bool) or op_revision > revision:
+                    already_durable = False
                 if already_durable and not result.get("needs_reconciliation"):
                     try:
                         self.store.commit_operation(op["op_id"])
@@ -674,6 +824,7 @@ class CycleRuntime:
                     incomplete.append(op["op_id"])
                     reasons.append(f"operation {op['op_id']} was applied but not durably committed")
             else:
+                incomplete.append(op["op_id"])
                 reasons.append(f"operation {op['op_id']} has an unknown state")
         try:
             trailing = [event for event in self.store.events(cycle_id=self.cycle_id,
@@ -688,4 +839,4 @@ class CycleRuntime:
             True, self.cycle_id, restored_state.status, revision, anchor,
             restored_state, evidence, budget,
             tuple(committed), tuple(aborted), tuple(incomplete),
-            bool(reasons), tuple(reasons))
+            bool(reasons), tuple(reasons), restored_scheduler)

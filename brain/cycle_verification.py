@@ -36,7 +36,7 @@ def _restore_results(payload):
     return results,tuple(errors)
 
 
-def evaluate_cycle_criteria(state: CognitiveStateManager,evidence: EvidenceStore,criteria) -> CycleVerificationReport:
+def evaluate_cycle_criteria(state: CognitiveStateManager,evidence: EvidenceStore,criteria,*,now: float | None = None) -> CycleVerificationReport:
     if not isinstance(state,CognitiveStateManager):
         raise TypeError("state must be CognitiveStateManager")
     if not isinstance(evidence,EvidenceStore):
@@ -49,5 +49,6 @@ def evaluate_cycle_criteria(state: CognitiveStateManager,evidence: EvidenceStore
     results,errors=_restore_results(snap.checkpoint.state)
     if errors:
         return CycleVerificationReport(False,None,errors,"malformed ingested results; criteria evaluation refused")
-    completion=CompletionManager(evidence).evaluate(criteria,agent_results=results,require_evidence=True)
+    completion=CompletionManager(evidence).evaluate(criteria,agent_results=results,
+                                                    require_evidence=True,now=now)
     return CycleVerificationReport(True,completion,(),"criteria evaluated; verification outcome is explicit in the report")

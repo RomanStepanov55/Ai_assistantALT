@@ -118,7 +118,20 @@ def ingest_agent_result(result: AgentResult, *, state: CognitiveStateManager,
     # Receipt first; if scheduler commit fails, attempt optimistic compensation.
     # This is explicitly best-effort and not a transaction across components.
     receipt_list=list(prior)+[entry]
-    state.update_state({"agent_results":receipt_list,"dispatch_assignments":dispatch_updated},expected_revision=snap.revision)
+    try:
+        state.update_state({"agent_results":receipt_list,"dispatch_assignments":dispatch_updated},expected_revision=snap.revision)
+    except Exception:
+        # The prepare marker already exists in the journal. Close it explicitly
+        # (no receipt, no scheduler change) so recovery does not report an
+        # orphan open operation for an effect that never happened.
+        if journal_bridge is not None:
+            try:
+                journal_bridge.store.append(cycle_id, "result_commit_aborted",
+                    {"task_id": result.task_id, "agent_id": result.agent_id,
+                     "compensation_succeeded": True})
+            except Exception:
+                pass
+        raise
     try:
         # Scheduler success reflects protocol execution status, not truth/claim verification.
         scheduler_status=scheduler.finish(task["assignment_id"],success=success,

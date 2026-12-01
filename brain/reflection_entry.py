@@ -19,14 +19,15 @@ class ReflectionEntryReport:
 
 
 def enter_reflection(state: CognitiveStateManager, evidence: EvidenceStore, criteria,
-                    *, expected_revision: int | None = None) -> ReflectionEntryReport:
+                    *, expected_revision: int | None = None,
+                    now: float | None = None) -> ReflectionEntryReport:
     if not isinstance(state, CognitiveStateManager):
         raise TypeError("state must be CognitiveStateManager")
     if state.status != CycleStatus.VERIFYING:
         raise RuntimeError("reflection entry requires VERIFYING")
     if expected_revision is not None and expected_revision != state.revision:
         raise RuntimeError("state revision conflict before reflection")
-    verification = evaluate_cycle_criteria(state, evidence, criteria)
+    verification = evaluate_cycle_criteria(state, evidence, criteria, now=now)
     if not verification.evaluated or verification.completion is None:
         return ReflectionEntryReport(False, verification, None,
                                     "verification evaluation failed; reflection entry refused")

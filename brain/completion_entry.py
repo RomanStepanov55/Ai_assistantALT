@@ -1,8 +1,11 @@
 """Guarded completion boundary requiring a recorded, fully met verification summary."""
+import time
 from dataclasses import dataclass
-from .contracts import CycleStatus
+from .contracts import CycleStatus, EvidenceStatus
 from .cognitive_state_manager import CognitiveStateManager
 from .cycle_kernel import CycleKernel
+from .evidence_store import EvidenceStore
+from .task_orchestrator import AgentScheduler
 
 
 @dataclass(frozen=True)
@@ -12,12 +15,53 @@ class CompletionEntryReport:
     reason: str
 
 
+def _revalidate_evidence(results, evidence: EvidenceStore, now: float | None) -> str | None:
+    """Return a refusal reason if verified evidence no longer supports completion."""
+    effective_now = time.time() if now is None else now
+    for item in results:
+        for ref in item["evidence_refs"]:
+            record = evidence.get(ref)
+            if record is None:
+                return f"evidence referenced at verification is missing: {ref}"
+            if record.expires_at is not None and record.expires_at <= effective_now:
+                return f"evidence referenced at verification has expired: {ref}"
+            if record.status != EvidenceStatus.SUPPORTED:
+                return (f"evidence referenced at verification is no longer supported: "
+                        f"{ref} ({record.status.value})")
+    return None
+
+
+def _revalidate_execution(scheduler: AgentScheduler, results) -> str | None:
+    """Return a refusal reason if scheduled work is unresolved at completion time."""
+    snapshot = scheduler.snapshot()
+    if not snapshot:
+        return "no scheduled tasks exist to justify completion"
+    active = [tid for tid, task in snapshot.items()
+              if task["status"] not in {"SUCCEEDED", "FAILED", "BLOCKED", "CANCELLED"}]
+    if active:
+        return f"scheduled tasks are still active: {sorted(active)}"
+    unresolved = [tid for tid, task in snapshot.items()
+                  if task["status"] in {"FAILED", "BLOCKED"}]
+    if unresolved:
+        return f"scheduled tasks failed or are blocked: {sorted(unresolved)}"
+    return None
+
+
 def complete_cycle(state: CognitiveStateManager, *, kernel: CycleKernel | None = None,
-                  expected_revision: int | None = None) -> CompletionEntryReport:
+                  expected_revision: int | None = None,
+                  evidence: EvidenceStore | None = None,
+                  scheduler: AgentScheduler | None = None,
+                  now: float | None = None) -> CompletionEntryReport:
     if not isinstance(state, CognitiveStateManager):
         raise TypeError("state must be CognitiveStateManager")
     if kernel is not None and (not isinstance(kernel, CycleKernel) or kernel.state is not state):
         raise TypeError("kernel must own the supplied CognitiveStateManager")
+    if evidence is not None and not isinstance(evidence, EvidenceStore):
+        raise TypeError("evidence must be EvidenceStore or None")
+    if scheduler is not None and not isinstance(scheduler, AgentScheduler):
+        raise TypeError("scheduler must be AgentScheduler or None")
+    if now is not None and (isinstance(now, bool) or not isinstance(now, (int, float)) or now < 0):
+        raise ValueError("now must be a non-negative number or None")
     if state.status != CycleStatus.REFLECTING:
         raise RuntimeError("completion requires REFLECTING")
     snap=state.snapshot()
@@ -48,6 +92,17 @@ def complete_cycle(state: CognitiveStateManager, *, kernel: CycleKernel | None =
             return CompletionEntryReport(False,None,"criterion rationale malformed")
         if not isinstance(refs,list) or any(not isinstance(ref,str) or not ref.strip() for ref in refs):
             return CompletionEntryReport(False,None,"criterion evidence references malformed")
+    # The recorded summary is a claim about the past. Re-check the durable
+    # owners now: evidence may have been downgraded/expired and tasks may still
+    # be active since reflection was recorded.
+    if evidence is not None:
+        refusal = _revalidate_evidence(results, evidence, now)
+        if refusal is not None:
+            return CompletionEntryReport(False,None,refusal)
+    if scheduler is not None:
+        refusal = _revalidate_execution(scheduler, results)
+        if refusal is not None:
+            return CompletionEntryReport(False,None,refusal)
     if kernel is not None:
         report=kernel.transition(CycleStatus.COMPLETED,reason="recorded verification criteria met",
                                 success_criteria_met=True,verification_passed=True,

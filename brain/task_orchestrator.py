@@ -257,6 +257,16 @@ class AgentScheduler:
             record.status = status
             record.outcome = outcome.strip()
             proposed[task_id] = record
+        for task_id, record in proposed.items():
+            if record.status in {TaskStatus.ASSIGNED, TaskStatus.RUNNING,
+                                 TaskStatus.SUCCEEDED, TaskStatus.FAILED}:
+                unmet = [dependency for dependency in record.spec.dependencies
+                         if proposed.get(dependency) is None
+                         or proposed[dependency].status != TaskStatus.SUCCEEDED]
+                if unmet:
+                    raise SchedulerError(
+                        f"{task_id} is {record.status.value} with unsatisfied "
+                        f"dependencies: {sorted(unmet)}")
         active = sum(r.status in {TaskStatus.ASSIGNED, TaskStatus.RUNNING}
                      for r in proposed.values())
         if active > self.max_parallel:

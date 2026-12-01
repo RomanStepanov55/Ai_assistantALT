@@ -26,6 +26,10 @@ class CycleDispatchResult:
         return self.plan.reserved and self.recorded
 
 
+class DispatchCompensationError(RuntimeError):
+    """A rejected dispatch could not be fully undone; reconciliation required."""
+
+
 def dispatch_into_cycle(task: TaskSpec, *, state: CognitiveStateManager,
                        coordinators: CoordinatorRegistry, agents: AgentRegistry,
                        scheduler: AgentScheduler) -> CycleDispatchResult:
@@ -50,19 +54,20 @@ def dispatch_into_cycle(task: TaskSpec, *, state: CognitiveStateManager,
     })
     try:
         revision = state.update_state(patch, expected_revision=snap.revision)
-    except Exception:
+    except Exception as exc:
         # Compensation is only safe while the reservation still exists; refund
         # the reservation budget only after the cancel provably succeeded.
         try:
             scheduler.cancel(task.task_id)
-        except Exception:
-            pass
-        else:
-            budget = getattr(scheduler, "budget", None)
-            if budget is not None:
-                try:
-                    budget.refund(steps=1, calls=1)
-                except Exception:
-                    pass
-        raise
+        except Exception as cancel_exc:
+            raise DispatchCompensationError(
+                "state update failed and the scheduler reservation could not be cancelled") from cancel_exc
+        budget = getattr(scheduler, "budget", None)
+        if budget is not None:
+            try:
+                budget.refund(steps=1, calls=1)
+            except Exception as refund_exc:
+                raise DispatchCompensationError(
+                    "reservation was cancelled but its budget refund failed") from refund_exc
+        raise exc
     return CycleDispatchResult(plan, revision, True)

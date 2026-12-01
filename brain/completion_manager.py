@@ -7,6 +7,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import Iterable, List
+import time
 
 from .contracts import EvidenceStatus, AgentResult
 from .evidence_store import EvidenceStore
@@ -36,9 +37,12 @@ class CompletionManager:
         self._evidence = evidence_store
 
     def evaluate(self, criteria: Iterable[dict], *, agent_results: Iterable[AgentResult] = (),
-                 require_evidence: bool = True) -> CompletionReport:
+                 require_evidence: bool = True, now: float | None = None) -> CompletionReport:
         if not isinstance(criteria, (list, tuple)):
             raise TypeError("criteria must be a list or tuple")
+        if now is not None and (isinstance(now, bool) or not isinstance(now, (int, float)) or now < 0):
+            raise ValueError("now must be a non-negative number or None")
+        effective_now = time.time() if now is None else now
         results = []
         unresolved = []
         known_results = list(agent_results)
@@ -63,6 +67,10 @@ class CompletionManager:
                 record = self._evidence.get(ref)
                 if record is None:
                     missing.append(f"unknown evidence: {ref}")
+                elif record.expires_at is not None and record.expires_at <= effective_now:
+                    # Expiry is evaluated at the supplied time; an expired
+                    # record keeps its stored status but cannot satisfy a gate.
+                    missing.append(f"evidence expired: {ref}")
                 elif record.status != EvidenceStatus.SUPPORTED:
                     missing.append(f"evidence not supported: {ref} ({record.status.value})")
                 else:

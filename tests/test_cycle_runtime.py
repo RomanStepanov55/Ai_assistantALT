@@ -77,7 +77,8 @@ def test_full_cycle_is_journaled_and_completed(tmp_path):
     assert ingested.payload["accepted"] is True
     assert ingested.payload["scheduler_status"] == "SUCCEEDED"
 
-    runtime.transition(CycleStatus.VERIFYING, op_id="op-verifying")
+    verified = runtime.verify(op_id="op-verifying")
+    assert verified.payload["entered"] is True
     reflected = runtime.reflect(
         [{"id": "c1", "description": "fact delivered",
           "evidence_refs": ["ev-1"], "agent_result_ids": ["task-1"]}],

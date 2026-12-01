@@ -283,3 +283,16 @@ This ledger records project work cycles as concise decision/outcome/change summa
 - TaskFlow now validates prior state record IDs and appends new serialized specs; duplicate IDs across batches are refused before scheduler mutation.
 - Added regression tests for incremental registration and duplicate-ID refusal, and documented the remaining sequential scheduler/state mutation boundary.
 - GitHub writes; tests authored but not executed locally.
+
+## Cycle 2026-12-01 — transactional cycle runtime and operation journal
+
+- Baseline was not executable: `reconciliation_planner.py` and `test_context_engine.py` contained literal `\n` sequences. Fixed; suite restored to 467 passing before feature work.
+- Added `LocalEventStore` operation protocol (`prepare`/`apply`/`commit`/`abort`) with request hashing, terminal-state guards and checkpoints anchored to journal positions.
+- Added `CycleRuntime` as the only writer of the protocol; it composes state, scheduler, budget, evidence and validation with explicit ownership and no duplicated state.
+- Fixed transition-intent ordering: state transitions first, journal second. A rejected transition leaves no false intent for recovery to treat as fact.
+- Added checkpoint validation (identity, anchor, revision, lifecycle, budget, assignments, receipts, evidence, duplicates, gaps) and conservative recovery that classifies PREPARED/APPLIED/COMMITTED/ABORTED and never replays external work.
+- Added scheduler bookkeeping reconstruction from declared state and bounded budget refunds for provable compensation.
+- Added 17 deterministic tests, including crash-after-snapshot recovery, persistence failure, journal divergence, checkpoint corruption and duplicate detection.
+- Verification: `python -m pytest tests -q` -> 484 passed in 19.62 s; `tests/test_cycle_runtime.py` -> 16 passed.
+- Runtime commit `57fb60e`; baseline commit `2ca9470`; branch `aca2-runtime` tracking `origin/brain-v2`.
+- Open: no distributed atomicity claim; in-memory evidence between checkpoints; no operator reconciliation command; no real process-crash or multi-process concurrency test.

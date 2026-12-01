@@ -38,10 +38,23 @@ class CycleTaskFlow:
         if self.state.status!=CycleStatus.PLANNING:
             raise RuntimeError("task registration requires PLANNING")
         tasks=list(tasks)
-        self.scheduler.add_tasks(tasks)
-        self.state.update_state({"task_specs":[{"task_id":t.task_id,"description":t.description,
+        existing=self.state.snapshot().checkpoint.state.get("task_specs", [])
+        if not isinstance(existing,list):
+            raise RuntimeError("task_specs state is malformed")
+        existing_ids=[]
+        for record in existing:
+            if not isinstance(record,dict) or not isinstance(record.get("task_id"),str) or not record["task_id"].strip():
+                raise RuntimeError("existing task_specs contain a malformed task identity")
+            existing_ids.append(record["task_id"])
+        incoming_ids=[t.task_id for t in tasks]
+        if len(incoming_ids)!=len(set(incoming_ids)) or set(incoming_ids)&set(existing_ids):
+            raise RuntimeError("task IDs must be unique across task-flow batches")
+        serialized=[{"task_id":t.task_id,"description":t.description,
           "dependencies":list(t.dependencies),"required_capabilities":list(t.required_capabilities),
-          "priority":t.priority} for t in tasks]},expected_revision=self.state.revision)
+          "priority":t.priority} for t in tasks]
+        revision=self.state.revision
+        self.scheduler.add_tasks(tasks)
+        self.state.update_state({"task_specs":existing+serialized},expected_revision=revision)
         return tuple(t.task_id for t in tasks)
 
     def dispatch_ready(self,*,capabilities=None):

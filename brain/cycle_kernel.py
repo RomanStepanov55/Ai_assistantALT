@@ -75,3 +75,8 @@ class CycleKernel:
 
     def budget_snapshot(self):
         return self.budget.snapshot() if self.budget is not None else None
+
+    def audit_integrity(self, scheduler_snapshot):
+        """Expose combined diagnostics without mutating state or scheduler."""
+        from .cycle_integrity_audit import audit_cycle_integrity
+        return audit_cycle_integrity(self.state.snapshot(), scheduler_snapshot)

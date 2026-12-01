@@ -190,3 +190,9 @@ This ledger records project work cycles as concise decision/outcome/change summa
 - Clean snapshots are explicitly reported as no reconciliation required; conflicts recommend stopping for plan review.
 - The facade performs no mutation, repair, quarantine, retry, execution, or resume.
 - Added regression tests; not run locally. GitHub read-back verification pending.
+
+
+## Cycle 2026-12-01 — consistency validation hardening
+- Hardened snapshot diagnostics against malformed state containers, blank task IDs, malformed dispatch identities, invalid scheduler keys/statuses, and malformed result IDs.
+- Added explicit conservative reconciliation classifications for these issue types; unknown issue codes still fail closed.
+- Added tests for malformed identity/status and invalid scheduler task keys. Tests not executed locally.

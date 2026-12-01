@@ -1,0 +1,681 @@
+"""Transactional composition runtime for ACA 2.0 cycles.
+
+``CycleRuntime`` is the only component that couples the mutable owners (cycle
+state, scheduler, budget counters, evidence) to the durable operation journal.
+It does not own those stores; it enforces one protocol around each mutation:
+
+    prepare (durable intent) -> mutation -> apply -> durable snapshot -> commit
+
+Only a COMMITTED operation is evidence that a mutation is both accepted by every
+owner and durable. PREPARED and APPLIED operations are reported by
+:meth:`CycleRuntime.recover` as incomplete and block automatic replay. External
+work is never re-executed by recovery: it reconstructs local bookkeeping only.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Iterable, Optional
+
+from .agent_protocol import AgentRegistry
+from .budget_manager import BudgetManager
+from .cognitive_state_manager import CognitiveStateManager
+from .contracts import AgentResult, CycleCheckpoint, CycleStatus
+from .coordinator_registry import CoordinatorRegistry
+from .cycle_dispatch import dispatch_into_cycle
+from .cycle_journal_bridge import CycleJournalBridge
+from .reflection_entry import enter_reflection
+from .completion_entry import complete_cycle
+from .evidence_store import EvidenceStore
+from .evidence_validator import EvidenceValidator
+from .local_event_store import LocalEventStore
+from .result_ingestion import ingest_agent_result
+from .task_orchestrator import AgentScheduler, TaskSpec
+
+
+class RuntimeTransactionError(RuntimeError):
+    """A mutation could not be brought to a committed, durable state."""
+
+
+class PartialEffectError(RuntimeTransactionError):
+    """A mutation changed an owner before failing; it must not be aborted."""
+
+
+# Journal event types that carry operation bookkeeping rather than state deltas.
+# Recovery must inspect them, never replay them as facts.
+ENVELOPE_EVENTS = frozenset({
+    "operation_prepared", "operation_applied", "operation_committed", "operation_aborted",
+    "result_commit_prepared", "result_commit_committed", "result_commit_aborted",
+})
+
+
+@dataclass(frozen=True)
+class RuntimeReport:
+    op_id: str
+    kind: str
+    replayed: bool
+    revision: int
+    payload: dict
+
+
+@dataclass(frozen=True)
+class RuntimeRecoveryReport:
+    restored: bool
+    cycle_id: str
+    status: Optional[CycleStatus]
+    revision: Optional[int]
+    checkpoint_journal_seq: Optional[int]
+    restored_state: Optional[CognitiveStateManager]
+    restored_evidence: Optional[EvidenceStore]
+    restored_budget: Optional[BudgetManager]
+    committed_operations: tuple
+    aborted_operations: tuple
+    incomplete_operations: tuple
+    needs_reconciliation: bool
+    reasons: tuple
+
+
+def _task_specs_from_state(state: CognitiveStateManager) -> tuple:
+    payload = state.snapshot().checkpoint.state
+    records = payload.get("task_specs", [])
+    if not isinstance(records, list):
+        raise RuntimeTransactionError("task_specs state is malformed")
+    specs = []
+    for record in records:
+        if not isinstance(record, dict):
+            raise RuntimeTransactionError("task specification is not a dict")
+        try:
+            specs.append(TaskSpec(
+                task_id=record["task_id"],
+                description=record["description"],
+                dependencies=tuple(record.get("dependencies", ())),
+                required_capabilities=tuple(record.get("required_capabilities", ())),
+                priority=record.get("priority", 0),
+            ))
+        except (KeyError, TypeError, ValueError) as exc:
+            raise RuntimeTransactionError(f"task specification is invalid: {type(exc).__name__}") from exc
+    return tuple(specs)
+
+
+def _result_request(result: AgentResult) -> dict:
+    return {
+        "task_id": result.task_id, "agent_id": result.agent_id, "status": result.status,
+        "claims": [{"text": c.text, "evidence_refs": list(c.evidence_refs),
+                   "confidence": c.confidence} for c in result.claims],
+        "evidence_refs": list(result.evidence_refs),
+        "assumptions": list(result.assumptions),
+        "uncertainties": list(result.uncertainties),
+        "errors": list(result.errors),
+        "confidence": result.confidence,
+    }
+
+
+class CycleRuntime:
+    """Enforces the operation protocol across the cycle owners it is given."""
+
+    def __init__(self, state: CognitiveStateManager, scheduler: AgentScheduler,
+                 store: LocalEventStore, *, journal: Optional[CycleJournalBridge] = None,
+                 budget: Optional[BudgetManager] = None,
+                 evidence: Optional[EvidenceStore] = None,
+                 validator: Optional[EvidenceValidator] = None,
+                 agents: Optional[AgentRegistry] = None,
+                 coordinators: Optional[CoordinatorRegistry] = None):
+        if not isinstance(state, CognitiveStateManager):
+            raise TypeError("state must be CognitiveStateManager")
+        if not isinstance(scheduler, AgentScheduler):
+            raise TypeError("scheduler must be AgentScheduler")
+        if not isinstance(store, LocalEventStore):
+            raise TypeError("store must be LocalEventStore")
+        if journal is not None and not isinstance(journal, CycleJournalBridge):
+            raise TypeError("journal must be CycleJournalBridge or None")
+        if budget is not None and not isinstance(budget, BudgetManager):
+            raise TypeError("budget must be BudgetManager or None")
+        if evidence is not None and not isinstance(evidence, EvidenceStore):
+            raise TypeError("evidence must be EvidenceStore or None")
+        if validator is not None and not isinstance(validator, EvidenceValidator):
+            raise TypeError("validator must be EvidenceValidator or None")
+        if agents is not None and not isinstance(agents, AgentRegistry):
+            raise TypeError("agents must be AgentRegistry or None")
+        if coordinators is not None and not isinstance(coordinators, CoordinatorRegistry):
+            raise TypeError("coordinators must be CoordinatorRegistry or None")
+        self.state = state
+        self.scheduler = scheduler
+        self.store = store
+        self.journal = journal if journal is not None else CycleJournalBridge(store)
+        self.budget = budget
+        self.evidence = evidence
+        self.validator = validator
+        self.agents = agents
+        self.coordinators = coordinators
+
+    @property
+    def cycle_id(self) -> str:
+        return self.state.snapshot().checkpoint.cycle_id
+
+    # ------------------------------------------------------------------
+    # Protocol core
+    # ------------------------------------------------------------------
+
+    def _abort(self, op_id: str, exc: Exception, *, phase: str) -> None:
+        reason = f"{phase}: {type(exc).__name__}: {exc}"
+        try:
+            self.store.abort_operation(op_id, reason)
+        except Exception:
+            # Never mask the original failure; the missing abort marker makes
+            # the operation PREPARED, which recovery already reports.
+            pass
+
+    def _persist_snapshot(self) -> None:
+        snap = self.state.snapshot()
+        extras = {}
+        if self.evidence is not None:
+            extras["evidence"] = self.evidence.snapshot()
+        if self.budget is not None:
+            extras["budget"] = self.budget.snapshot()
+        self.journal.checkpoint(self.state)
+        self.store.save_runtime_checkpoint(
+            self.cycle_id,
+            checkpoint=snap.checkpoint.to_dict(),
+            revision=snap.revision,
+            extras=extras,
+        )
+
+    def _run(self, op_id: str, kind: str, request: dict, mutate, *,
+             commit_if=None) -> RuntimeReport:
+        if not isinstance(op_id, str) or not op_id.strip():
+            raise ValueError("op_id must be a non-empty string")
+        prepared = self.store.prepare_operation(self.cycle_id, op_id, kind, request)
+        if prepared["state"] == "COMMITTED":
+            payload = prepared["result"]
+            if not isinstance(payload, dict):
+                raise RuntimeTransactionError(f"committed operation {op_id} has no result")
+            return RuntimeReport(op_id, kind, True,
+                                 int(payload.get("revision", self.state.revision)), payload)
+        if prepared["state"] == "APPLIED":
+            raise RuntimeTransactionError(
+                f"operation {op_id} was applied but not committed; recover and reconcile before retry")
+        if prepared["reused"]:
+            # A PREPARED record means an earlier attempt stopped before commit;
+            # re-running the mutation could duplicate an unknown effect.
+            raise RuntimeTransactionError(
+                f"operation {op_id} was prepared by an earlier attempt; reconcile before retry")
+        try:
+            payload = mutate()
+        except PartialEffectError as exc:
+            # Some owner already changed. Record what we know and leave the
+            # operation APPLIED so recovery requires explicit reconciliation.
+            try:
+                self.store.apply_operation(op_id, {
+                    "revision": self.state.revision,
+                    "needs_reconciliation": True,
+                    "error": f"{type(exc).__name__}: {exc}",
+                })
+            except Exception:
+                pass
+            raise RuntimeTransactionError(
+                f"operation {op_id} partially mutated owners; reconciliation required") from exc
+        except Exception as exc:
+            self._abort(op_id, exc, phase="mutation")
+            raise
+        if not isinstance(payload, dict):
+            self._abort(op_id, TypeError("mutate must return a dict"), phase="mutation")
+            raise RuntimeTransactionError(f"operation {op_id} returned no payload")
+        payload = dict(payload)
+        payload.setdefault("revision", self.state.revision)
+        try:
+            self.store.apply_operation(op_id, payload)
+            self._persist_snapshot()
+        except Exception as exc:
+            # Deliberately do not abort: the owners were mutated and the durable
+            # snapshot is unconfirmed, which is exactly an APPLIED/incomplete
+            # operation that recovery must surface for reconciliation.
+            raise RuntimeTransactionError(
+                f"operation {op_id} mutated live state but durable persistence failed; "
+                "reconciliation required") from exc
+        if commit_if is not None and not commit_if(payload):
+            raise RuntimeTransactionError(
+                f"operation {op_id} applied but is not safe to commit; reconciliation required")
+        self.store.commit_operation(op_id, payload)
+        return RuntimeReport(op_id, kind, False, int(payload["revision"]), payload)
+
+    # ------------------------------------------------------------------
+    # Lifecycle and task operations
+    # ------------------------------------------------------------------
+
+    def initialize(self, *, op_id: str = "initialize") -> RuntimeReport:
+        request = {"cycle_id": self.cycle_id, "goal": self.state.snapshot().checkpoint.goal}
+        return self._run(op_id, "initialize_cycle", request,
+                         lambda: {"revision": self.state.revision,
+                                  "status": self.state.status.value})
+
+    def transition(self, target: CycleStatus, *, op_id: str, reason: str = "",
+                   success_criteria_met: bool = False,
+                   verification_passed: bool = False) -> RuntimeReport:
+        target = target if isinstance(target, CycleStatus) else CycleStatus(target)
+        request = {"target": target.value, "reason": reason,
+                   "success_criteria_met": success_criteria_met,
+                   "verification_passed": verification_passed}
+
+        def mutate():
+            snap = self.state.snapshot()
+            self.state.transition(target, reason=reason,
+                                  success_criteria_met=success_criteria_met,
+                                  verification_passed=verification_passed,
+                                  expected_revision=snap.revision)
+            # Journal only after the guard accepted the transition: an intent
+            # must never survive as a fact the state did not reach.
+            self.journal.transition(self.state, target, reason=reason,
+                                    success_criteria_met=success_criteria_met,
+                                    verification_passed=verification_passed)
+            return {"status": self.state.status.value,
+                    "previous": snap.checkpoint.status.value,
+                    "revision": self.state.revision}
+
+        return self._run(op_id, "lifecycle_transition", request, mutate)
+
+    def register_tasks(self, tasks: Iterable[TaskSpec], *, op_id: str) -> RuntimeReport:
+        tasks = tuple(tasks)
+        if any(not isinstance(t, TaskSpec) for t in tasks):
+            raise TypeError("tasks must be TaskSpec instances")
+        request = {"tasks": [{"task_id": t.task_id, "description": t.description,
+                              "dependencies": list(t.dependencies),
+                              "required_capabilities": list(t.required_capabilities),
+                              "priority": t.priority} for t in tasks]}
+
+        def mutate():
+            if self.state.status != CycleStatus.PLANNING:
+                raise RuntimeError("task registration requires PLANNING")
+            existing = self.state.snapshot().checkpoint.state.get("task_specs", [])
+            if not isinstance(existing, list):
+                raise RuntimeTransactionError("task_specs state is malformed")
+            existing_ids = []
+            for record in existing:
+                if (not isinstance(record, dict)
+                        or not isinstance(record.get("task_id"), str)
+                        or not record["task_id"].strip()):
+                    raise RuntimeTransactionError("existing task_specs contain a malformed identity")
+                existing_ids.append(record["task_id"])
+            incoming_ids = [t.task_id for t in tasks]
+            if len(incoming_ids) != len(set(incoming_ids)) or set(incoming_ids) & set(existing_ids):
+                raise RuntimeError("task IDs must be unique across registration batches")
+            revision = self.state.revision
+            self.scheduler.add_tasks(tasks)
+            try:
+                self.state.update_state({"task_specs": existing + list(request["tasks"])},
+                                        expected_revision=revision)
+            except Exception:
+                try:
+                    self.scheduler.remove_tasks(incoming_ids)
+                except Exception:
+                    pass
+                raise
+            return {"task_ids": list(incoming_ids), "revision": self.state.revision}
+
+        return self._run(op_id, "register_tasks", request, mutate)
+
+    def dispatch_task(self, task_id: str, *, op_id: str) -> RuntimeReport:
+        if not isinstance(task_id, str) or not task_id.strip():
+            raise ValueError("task_id must be non-empty")
+        if self.agents is None or self.coordinators is None:
+            raise RuntimeError("dispatch requires agent and coordinator registries")
+        request = {"task_id": task_id.strip()}
+
+        def mutate():
+            if self.state.status != CycleStatus.DELEGATING:
+                raise RuntimeError("dispatch requires DELEGATING")
+            specs = {spec.task_id: spec for spec in _task_specs_from_state(self.state)}
+            if task_id not in specs:
+                raise RuntimeTransactionError(f"task {task_id} is not declared in cycle state")
+            result = dispatch_into_cycle(specs[task_id], state=self.state,
+                                         coordinators=self.coordinators,
+                                         agents=self.agents, scheduler=self.scheduler)
+            if not result.reserved:
+                raise RuntimeError(f"dispatch rejected: {result.plan.reason}")
+            assignment = result.plan.assignment
+            return {"task_id": task_id, "assignment_id": assignment.assignment_id,
+                    "agent_id": assignment.agent_id,
+                    "coordinator_id": result.plan.route.coordinator_id,
+                    "revision": self.state.revision}
+
+        return self._run(op_id, "dispatch_task", request, mutate)
+
+    def start_assignment(self, assignment_id: str, *, op_id: str) -> RuntimeReport:
+        if not isinstance(assignment_id, str) or not assignment_id.strip():
+            raise ValueError("assignment_id must be non-empty")
+        request = {"assignment_id": assignment_id.strip()}
+
+        def mutate():
+            if self.state.status not in {CycleStatus.DELEGATING, CycleStatus.EXECUTING}:
+                raise RuntimeError("starting an assignment requires DELEGATING or EXECUTING")
+            snap = self.state.snapshot()
+            payload = snap.checkpoint.state
+            records = payload.get("dispatch_assignments", [])
+            if not isinstance(records, list):
+                raise RuntimeTransactionError("dispatch_assignments state is malformed")
+            if not any(isinstance(r, dict) and r.get("assignment_id") == assignment_id
+                       for r in records):
+                raise RuntimeTransactionError(
+                    "assignment has no declared dispatch record; refusing to start")
+            if self.state.status == CycleStatus.DELEGATING:
+                self.state.transition(CycleStatus.EXECUTING,
+                                      reason="assignments ready to start",
+                                      expected_revision=snap.revision)
+                self.journal.transition(self.state, CycleStatus.EXECUTING,
+                                        reason="assignments ready to start")
+            started = self.scheduler.start(assignment_id)
+            try:
+                snap = self.state.snapshot()
+                records = snap.checkpoint.state.get("dispatch_assignments", [])
+                updated = []
+                matched = False
+                for record in records:
+                    if isinstance(record, dict) and record.get("assignment_id") == assignment_id:
+                        changed = dict(record)
+                        changed["status"] = "RUNNING"
+                        updated.append(changed)
+                        matched = True
+                    else:
+                        updated.append(record)
+                if not matched:
+                    raise RuntimeTransactionError(
+                        "started assignment is missing from cycle dispatch records")
+                prior_ids = snap.checkpoint.state.get("execution_started_assignment_ids", [])
+                if not isinstance(prior_ids, list):
+                    raise RuntimeTransactionError("execution_started_assignment_ids is malformed")
+                self.state.update_state({
+                    "dispatch_assignments": updated,
+                    "execution_started_assignment_ids": list(dict.fromkeys(
+                        prior_ids + [started.assignment_id])),
+                }, expected_revision=snap.revision)
+            except Exception:
+                # Scheduler start cannot be undone safely; surface a partial
+                # effect so the operation is left APPLIED, not silently aborted.
+                raise PartialEffectError(
+                    "scheduler assignment started but cycle state update failed")
+            return {"assignment_id": started.assignment_id, "task_id": started.task_id,
+                    "agent_id": started.agent_id, "status": started.status.value,
+                    "revision": self.state.revision}
+
+        return self._run(op_id, "start_assignment", request, mutate)
+
+    def ingest_result(self, result: AgentResult, *, op_id: str) -> RuntimeReport:
+        if not isinstance(result, AgentResult):
+            raise TypeError("result must be AgentResult")
+        if self.validator is None or self.agents is None:
+            raise RuntimeError("result ingestion requires an evidence validator and agent registry")
+        request = _result_request(result)
+
+        def mutate() -> dict:
+            report = ingest_agent_result(
+                result, state=self.state, scheduler=self.scheduler, agents=self.agents,
+                evidence_validator=self.validator, journal_bridge=self.journal)
+            payload = {
+                "accepted": report.accepted,
+                "task_id": report.task_id,
+                "agent_id": report.agent_id,
+                "scheduler_status": (report.scheduler_status.value
+                                     if report.scheduler_status is not None else None),
+                "validation_errors": list(report.validation_errors),
+                "reason": report.reason,
+                "revision": self.state.revision,
+                "needs_reconciliation": ("integrity review required" in report.reason
+                                          or "reconciliation required" in report.reason),
+            }
+            return payload
+
+        return self._run(op_id, "ingest_result", request, mutate,
+                         commit_if=lambda payload: not payload.get("needs_reconciliation"))
+
+    def reflect(self, criteria, *, op_id: str) -> RuntimeReport:
+        if self.evidence is None:
+            raise RuntimeError("reflection requires an evidence store")
+        criteria = tuple(criteria)
+        request = {"criteria": [dict(c) if isinstance(c, dict) else c for c in criteria]}
+
+        def mutate():
+            report = enter_reflection(self.state, self.evidence, criteria)
+            completion = report.verification.completion
+            return {
+                "entered": report.entered,
+                "status": self.state.status.value,
+                "verification_complete": bool(completion and completion.complete),
+                "unresolved": list(completion.unresolved) if completion else [],
+                "revision": self.state.revision,
+            }
+
+        return self._run(op_id, "reflect", request, mutate)
+
+    def complete(self, *, op_id: str) -> RuntimeReport:
+        request = {}
+
+        def mutate():
+            report = complete_cycle(self.state, expected_revision=self.state.revision)
+            return {"completed": report.completed, "status": self.state.status.value,
+                    "reason": report.reason, "revision": self.state.revision}
+
+        return self._run(op_id, "complete_cycle", request, mutate)
+
+    def checkpoint(self, *, op_id: str) -> RuntimeReport:
+        request = {"revision": self.state.revision}
+        return self._run(op_id, "checkpoint", request,
+                         lambda: {"revision": self.state.revision,
+                                  "status": self.state.status.value})
+
+    # ------------------------------------------------------------------
+    # Validation and recovery
+    # ------------------------------------------------------------------
+
+    @staticmethod
+    def scheduler_records_from_state(state: CognitiveStateManager) -> dict:
+        payload = state.snapshot().checkpoint.state
+        specs = payload.get("task_specs", [])
+        dispatch = payload.get("dispatch_assignments", [])
+        started = payload.get("execution_started_assignment_ids", [])
+        if not isinstance(specs, list) or not isinstance(dispatch, list) or not isinstance(started, list):
+            raise RuntimeTransactionError("cycle state cannot reconstruct scheduler records")
+        spec_ids = {s.get("task_id") for s in specs if isinstance(s, dict)}
+        records = {task_id: {"status": "QUEUED", "assignment_id": None,
+                             "agent_id": None, "outcome": ""} for task_id in spec_ids}
+        by_task = {}
+        for assignment in dispatch:
+            if not isinstance(assignment, dict):
+                raise RuntimeTransactionError("dispatch assignment is not a dict")
+            task_id = assignment.get("task_id")
+            if task_id not in records:
+                raise RuntimeTransactionError(f"dispatch record for undeclared task: {task_id}")
+            if task_id in by_task:
+                raise RuntimeTransactionError(f"duplicate dispatch record for task: {task_id}")
+            by_task[task_id] = assignment
+            records[task_id] = {
+                "status": assignment.get("status"),
+                "assignment_id": assignment.get("assignment_id"),
+                "agent_id": assignment.get("agent_id"),
+                "outcome": assignment.get("outcome", ""),
+            }
+        for assignment_id in started:
+            matches = [task_id for task_id, record in records.items()
+                       if record.get("assignment_id") == assignment_id]
+            if not matches:
+                raise RuntimeTransactionError(
+                    f"started assignment has no dispatch record: {assignment_id}")
+        return records
+
+    @classmethod
+    def build_scheduler_from_state(cls, state: CognitiveStateManager, *,
+                                   max_parallel: int = 1,
+                                   budget: Optional[BudgetManager] = None) -> AgentScheduler:
+        scheduler = AgentScheduler(max_parallel=max_parallel, budget=budget)
+        scheduler.add_tasks(_task_specs_from_state(state))
+        scheduler.restore_from_snapshot(cls.scheduler_records_from_state(state))
+        return scheduler
+
+    @staticmethod
+    def _validate_snapshot(payload: dict, checkpoint: CycleCheckpoint,
+                           evidence: Optional[EvidenceStore],
+                           budget: Optional[BudgetManager]) -> list:
+        reasons = []
+        state = checkpoint.state
+        specs = state.get("task_specs", [])
+        if not isinstance(specs, list):
+            reasons.append("task_specs is not a list")
+            specs = []
+        spec_ids = []
+        for spec in specs:
+            if not isinstance(spec, dict):
+                reasons.append("task specification is not a dict")
+                continue
+            task_id = spec.get("task_id")
+            if not isinstance(task_id, str) or not task_id.strip():
+                reasons.append("task specification has an invalid identity")
+                continue
+            if task_id in spec_ids:
+                reasons.append(f"duplicate task specification: {task_id}")
+            spec_ids.append(task_id)
+        dispatch = state.get("dispatch_assignments", [])
+        if not isinstance(dispatch, list):
+            reasons.append("dispatch_assignments is not a list")
+            dispatch = []
+        seen_tasks, seen_assignments = set(), set()
+        for assignment in dispatch:
+            if not isinstance(assignment, dict):
+                reasons.append("dispatch assignment is not a dict")
+                continue
+            task_id = assignment.get("task_id")
+            assignment_id = assignment.get("assignment_id")
+            agent_id = assignment.get("agent_id")
+            if task_id not in spec_ids:
+                reasons.append(f"dispatch record references undeclared task: {task_id}")
+            if not isinstance(assignment_id, str) or not assignment_id.strip():
+                reasons.append(f"dispatch record has no assignment ID for task: {task_id}")
+            elif assignment_id in seen_assignments:
+                reasons.append(f"duplicate assignment ID: {assignment_id}")
+            else:
+                seen_assignments.add(assignment_id)
+            if not isinstance(agent_id, str) or not agent_id.strip():
+                reasons.append(f"dispatch record has no agent for task: {task_id}")
+            if task_id in seen_tasks:
+                reasons.append(f"duplicate dispatch record for task: {task_id}")
+            seen_tasks.add(task_id)
+        results = state.get("agent_results", [])
+        if not isinstance(results, list):
+            reasons.append("agent_results is not a list")
+            results = []
+        seen_results = set()
+        for receipt in results:
+            if not isinstance(receipt, dict):
+                reasons.append("agent result receipt is not a dict")
+                continue
+            task_id = receipt.get("task_id")
+            if not isinstance(task_id, str) or not task_id.strip():
+                reasons.append("agent result receipt has an invalid task ID")
+                continue
+            if task_id in seen_results:
+                reasons.append(f"duplicate agent result receipt: {task_id}")
+            seen_results.add(task_id)
+            if task_id not in seen_tasks:
+                reasons.append(f"agent result receipt has no dispatch record: {task_id}")
+        started = state.get("execution_started_assignment_ids", [])
+        if not isinstance(started, list):
+            reasons.append("execution_started_assignment_ids is not a list")
+            started = []
+        for assignment_id in started:
+            if assignment_id not in seen_assignments:
+                reasons.append(f"started assignment has no dispatch record: {assignment_id}")
+        if evidence is not None:
+            missing = [ref for ref in checkpoint.evidence_ids
+                       if evidence.get(ref) is None]
+            if missing:
+                reasons.append(f"checkpoint references missing evidence: {sorted(missing)}")
+        if payload.get("extras", {}).get("budget") is not None and budget is None:
+            reasons.append("budget snapshot is present but could not be reconstructed")
+        return reasons
+
+    def recover(self) -> RuntimeRecoveryReport:
+        """Reconstruct local bookkeeping; never replay or retry external work."""
+        try:
+            self.store.verify()
+            loaded = self.store.load_runtime_checkpoint(self.cycle_id)
+        except Exception as exc:
+            return RuntimeRecoveryReport(
+                False, self.cycle_id, None, None, None, None, None, None,
+                (), (), (), True, (f"journal integrity check failed: {type(exc).__name__}",))
+        if loaded is None:
+            return RuntimeRecoveryReport(
+                False, self.cycle_id, None, None, None, None, None, None,
+                (), (), (), True, ("runtime checkpoint is missing; refusing speculative recovery",))
+        payload = loaded["payload"]
+        try:
+            checkpoint = CycleCheckpoint.from_dict(payload["checkpoint"])
+            revision = payload["revision"]
+            if checkpoint.cycle_id != self.cycle_id:
+                raise ValueError("cycle identity mismatch")
+            if isinstance(revision, bool) or not isinstance(revision, int) or revision < 0:
+                raise ValueError("revision is invalid")
+        except Exception as exc:
+            return RuntimeRecoveryReport(
+                False, self.cycle_id, None, None, loaded.get("journal_seq"), None, None, None,
+                (), (), (), True,
+                (f"runtime checkpoint is invalid: {type(exc).__name__}",))
+        extras = payload.get("extras") or {}
+        evidence = None
+        budget = None
+        reasons = []
+        try:
+            if extras.get("evidence") is not None:
+                evidence = EvidenceStore.from_snapshot(extras["evidence"])
+            if extras.get("budget") is not None:
+                budget = BudgetManager.from_snapshot(extras["budget"])
+        except Exception as exc:
+            reasons.append(f"runtime auxiliary snapshot is invalid: {type(exc).__name__}")
+        reasons.extend(self._validate_snapshot(payload, checkpoint, evidence, budget))
+        restored_state = CognitiveStateManager.from_checkpoint(checkpoint, revision=revision)
+        anchor = loaded["journal_seq"]
+        committed, aborted, incomplete = [], [], []
+        try:
+            operations = self.store.operations(cycle_id=self.cycle_id)
+        except Exception as exc:
+            reasons.append(f"operation log is unreadable: {type(exc).__name__}")
+            operations = []
+        prepare_seqs = [op["prepare_seq"] for op in operations]
+        if prepare_seqs != sorted(prepare_seqs) or len(prepare_seqs) != len(set(prepare_seqs)):
+            reasons.append("operation sequence is not strictly increasing")
+        for op in operations:
+            state_name = op["state"]
+            if state_name == "COMMITTED":
+                committed.append(op["op_id"])
+            elif state_name == "ABORTED":
+                aborted.append(op["op_id"])
+            elif state_name == "PREPARED":
+                incomplete.append(op["op_id"])
+                reasons.append(f"operation {op['op_id']} was prepared but never applied")
+            elif state_name == "APPLIED":
+                result = op.get("result") or {}
+                already_durable = (op.get("applied_seq") is not None
+                                   and op["applied_seq"] <= anchor)
+                if already_durable and not result.get("needs_reconciliation"):
+                    try:
+                        self.store.commit_operation(op["op_id"])
+                    except Exception as exc:
+                        incomplete.append(op["op_id"])
+                        reasons.append(
+                            f"operation {op['op_id']} could not be finalized: {type(exc).__name__}")
+                    else:
+                        committed.append(op["op_id"])
+                else:
+                    incomplete.append(op["op_id"])
+                    reasons.append(f"operation {op['op_id']} was applied but not durably committed")
+            else:
+                reasons.append(f"operation {op['op_id']} has an unknown state")
+        try:
+            trailing = [event for event in self.store.events(cycle_id=self.cycle_id,
+                                                             after_seq=anchor)
+                        if event.get("event_type") not in ENVELOPE_EVENTS]
+        except Exception as exc:
+            reasons.append(f"journal tail is unreadable: {type(exc).__name__}")
+            trailing = []
+        if trailing:
+            reasons.append("journal advanced beyond the durable checkpoint")
+        return RuntimeRecoveryReport(
+            True, self.cycle_id, restored_state.status, revision, anchor,
+            restored_state, evidence, budget,
+            tuple(committed), tuple(aborted), tuple(incomplete),
+            bool(reasons), tuple(reasons))

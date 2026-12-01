@@ -19,16 +19,20 @@ def test_kernel_transition_checkpoints(tmp_path):
     store.close()
 
 
-def test_kernel_rejects_transition_and_degrades_journal(tmp_path):
+def test_kernel_rejects_transition_without_journal_intent(tmp_path):
     store=LocalEventStore(str(tmp_path/"events.db"))
     state=CognitiveStateManager.create("cycle","goal")
     kernel=CycleKernel(state,journal=CycleJournalBridge(store))
     kernel.initialize_checkpoint()
     with pytest.raises(Exception):
         kernel.transition(CycleStatus.REASONING) # illegal skip
-    assert kernel.journal_degraded
-    with pytest.raises(RuntimeError,match="degraded"):
-        kernel.transition(CycleStatus.UNDERSTANDING)
+    # A rejected transition must leave no intent that recovery could misread.
+    assert not kernel.journal_degraded
+    assert state.status==CycleStatus.CREATED
+    assert not [e for e in store.events(cycle_id="cycle")
+                if e["event_type"]=="lifecycle_transition"]
+    kernel.transition(CycleStatus.UNDERSTANDING)
+    assert state.status==CycleStatus.UNDERSTANDING
     store.close()
 
 

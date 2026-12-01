@@ -74,6 +74,22 @@ class BudgetManager:
         self.usage = BudgetUsage(**projected)
         return self.usage
 
+    def refund(self, *, steps: int = 0, retries: int = 0, calls: int = 0, tokens: int = 0) -> BudgetUsage:
+        """Return consumption for a mutation that was compensated.
+
+        Used only when a reservation was provably undone; callers must not use
+        this to mask work that actually happened.
+        """
+        amounts = {"steps": steps, "retries": retries, "calls": calls, "tokens": tokens}
+        for name, amount in amounts.items():
+            if isinstance(amount, bool) or not isinstance(amount, int) or amount < 0:
+                raise ValueError(f"{name} refund must be a non-negative integer")
+            if amount > getattr(self.usage, name):
+                raise ValueError(f"cannot refund more {name} than consumed")
+        self.usage = BudgetUsage(**{name: getattr(self.usage, name) - amount
+                                   for name, amount in amounts.items()})
+        return self.usage
+
     def snapshot(self) -> dict:
         return {"limits": {
             "max_steps": self.limits.max_steps, "max_retries": self.limits.max_retries,

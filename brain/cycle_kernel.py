@@ -49,27 +49,25 @@ class CycleKernel:
         snap=self.state.snapshot()
         if expected_revision is not None and snap.revision!=expected_revision:
             raise RuntimeError("state revision conflict")
-        if self.journal is not None:
-            # Append transition intent first; if state transition rejects it, journal
-            # contains an intent that recovery also validates and will fail closed.
-            self.journal.transition(self.state,target,reason=reason,
-              success_criteria_met=success_criteria_met,verification_passed=verification_passed)
+        # State first. A rejected transition leaves no journal intent behind, so
+        # recovery can never mistake an unfulfilled intent for an applied fact.
         try:
             self.state.transition(target,reason=reason,success_criteria_met=success_criteria_met,
               verification_passed=verification_passed,expected_revision=snap.revision)
         except Exception:
-            # If intent has already been appended, mark journal degraded so no later
-            # events can silently follow the unfulfilled intent.
-            if self.journal is not None:
-                self._journal_degraded=True
             raise
         if self.journal is not None:
             try:
+                self.journal.transition(self.state,target,reason=reason,
+                  success_criteria_met=success_criteria_met,verification_passed=verification_passed)
                 self.journal.checkpoint(self.state)
             except Exception as exc:
+                # The state change is real; the journal now lags it. Mark degraded
+                # and report committed-with-degraded-journal instead of pretending
+                # the whole operation failed.
                 self._journal_degraded=True
                 return KernelTransitionReport(True,self.state.status,self.state.revision,False,
-                    f"state transition committed; checkpoint failed and journal marked degraded: {type(exc).__name__}")
+                    f"state transition committed; journal update failed and is degraded: {type(exc).__name__}")
         return KernelTransitionReport(True,self.state.status,self.state.revision,
             self.journal is not None,"transition committed")
 

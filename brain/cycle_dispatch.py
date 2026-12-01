@@ -51,10 +51,18 @@ def dispatch_into_cycle(task: TaskSpec, *, state: CognitiveStateManager,
     try:
         revision = state.update_state(patch, expected_revision=snap.revision)
     except Exception:
-        # Best-effort compensation only for a still-reserved scheduler task.
+        # Compensation is only safe while the reservation still exists; refund
+        # the reservation budget only after the cancel provably succeeded.
         try:
             scheduler.cancel(task.task_id)
         except Exception:
             pass
+        else:
+            budget = getattr(scheduler, "budget", None)
+            if budget is not None:
+                try:
+                    budget.refund(steps=1, calls=1)
+                except Exception:
+                    pass
         raise
     return CycleDispatchResult(plan, revision, True)

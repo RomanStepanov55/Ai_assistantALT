@@ -213,3 +213,59 @@ class AgentScheduler:
         return {tid: {"status": r.status.value, "assignment_id": r.assignment.assignment_id if r.assignment else None,
                       "agent_id": r.assignment.agent_id if r.assignment else None, "outcome": r.outcome}
                 for tid, r in sorted(self._tasks.items())}
+
+    def restore_from_snapshot(self, records: dict) -> None:
+        """Reconstruct scheduler bookkeeping from a declared cycle snapshot.
+
+        This never starts new work: it replays recorded statuses only, refuses
+        unknown tasks, duplicate assignment IDs, and slot-limit divergence.
+        """
+        if not isinstance(records, dict):
+            raise TypeError("records must be a dict")
+        unknown = set(records) - set(self._tasks)
+        if unknown:
+            raise SchedulerError(f"snapshot references unknown tasks: {sorted(unknown)}")
+        assignment_ids = set()
+        proposed = {}
+        for task_id, data in records.items():
+            if not isinstance(data, dict):
+                raise TypeError("record entries must be dicts")
+            try:
+                status = TaskStatus(data.get("status"))
+            except Exception as exc:
+                raise SchedulerError(f"invalid status for {task_id}") from exc
+            record = self._tasks[task_id]
+            outcome = data.get("outcome", "")
+            if not isinstance(outcome, str):
+                raise SchedulerError(f"invalid outcome for {task_id}")
+            if status in {TaskStatus.ASSIGNED, TaskStatus.RUNNING,
+                          TaskStatus.SUCCEEDED, TaskStatus.FAILED}:
+                assignment_id = data.get("assignment_id")
+                agent_id = data.get("agent_id")
+                if not isinstance(assignment_id, str) or not assignment_id.strip():
+                    raise SchedulerError(f"missing assignment ID for {task_id}")
+                if not isinstance(agent_id, str) or not agent_id.strip():
+                    raise SchedulerError(f"missing agent ID for {task_id}")
+                if assignment_id in assignment_ids:
+                    raise SchedulerError(f"duplicate assignment ID in snapshot: {assignment_id}")
+                assignment_ids.add(assignment_id)
+                record.assignment = Assignment(assignment_id, task_id, agent_id.strip(), status)
+            elif status == TaskStatus.QUEUED:
+                record.assignment = None
+            else:
+                record.assignment = None
+            record.status = status
+            record.outcome = outcome.strip()
+            proposed[task_id] = record
+        active = sum(r.status in {TaskStatus.ASSIGNED, TaskStatus.RUNNING}
+                     for r in proposed.values())
+        if active > self.max_parallel:
+            raise SchedulerError("snapshot exceeds max_parallel")
+        self._tasks = proposed
+        self._assignment_ids = assignment_ids
+        counter = 0
+        for assignment_id in assignment_ids:
+            suffix = assignment_id.rsplit("-", 1)[-1]
+            if suffix.isdigit():
+                counter = max(counter, int(suffix))
+        self._counter = counter

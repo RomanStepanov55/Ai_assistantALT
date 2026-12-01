@@ -18,6 +18,11 @@ class RecoveryManager:
 
     ALLOWED = {"state_patch", "steps_updated", "evidence_ids_updated",
                "budget_snapshot_updated", "lifecycle_transition"}
+    # Envelope events describe mutation attempts, not state deltas. They are
+    # inspected for open operations but never replayed as facts.
+    ENVELOPE = {"operation_prepared", "operation_applied", "operation_committed",
+                "operation_aborted", "result_commit_prepared",
+                "result_commit_committed", "result_commit_aborted"}
 
     def recover(self, store, cycle_id: str):
         if not isinstance(cycle_id, str) or not cycle_id.strip():
@@ -46,21 +51,36 @@ class RecoveryManager:
         payload = deepcopy(checkpoint.to_dict())
         controller = CycleController(checkpoint.status)
         last_seq = anchor["seq"]
-        replayed_types=[]
+        replayed_types = []
+        open_operations = {}
         for event in events:
             if not isinstance(event, dict):
                 raise ReplayError("event envelope must be dict")
-            seq=event.get("seq")
-            if isinstance(seq,bool) or not isinstance(seq,int) or seq<=last_seq:
+            seq = event.get("seq")
+            if isinstance(seq, bool) or not isinstance(seq, int) or seq <= last_seq:
                 raise ReplayError("event sequence is malformed or not strictly increasing")
-            last_seq=seq
+            last_seq = seq
             if event.get("cycle_id") != cycle_id:
                 raise ReplayError("cross-cycle event encountered")
             kind, data = event.get("event_type"), event.get("payload")
-            if not isinstance(kind,str) or kind not in self.ALLOWED:
-                raise ReplayError(f"unsafe or unknown replay event: {kind}")
             if not isinstance(data, dict):
                 raise ReplayError("event payload must be a dict")
+            if kind in self.ENVELOPE:
+                if kind.startswith("operation_"):
+                    key = data.get("op_id")
+                else:
+                    key = data.get("task_id")
+                if not isinstance(kind, str) or not isinstance(key, str) or not key.strip():
+                    raise ReplayError("operation envelope is malformed")
+                if kind in {"operation_prepared", "result_commit_prepared"}:
+                    open_operations[key] = kind
+                elif kind in {"operation_committed", "operation_aborted",
+                              "result_commit_committed", "result_commit_aborted"}:
+                    open_operations.pop(key, None)
+                replayed_types.append(kind)
+                continue
+            if not isinstance(kind, str) or kind not in self.ALLOWED:
+                raise ReplayError(f"unsafe or unknown replay event: {kind}")
             try:
                 if kind == "state_patch":
                     patch = data.get("patch")
@@ -97,10 +117,18 @@ class RecoveryManager:
                 raise ReplayError(f"event replay validation failed at seq {seq}: {type(exc).__name__}") from exc
             replayed_types.append(kind)
         recovered = CycleCheckpoint.from_dict(payload)
-        needs_reconciliation = recovered.status in {CycleStatus.EXECUTING, CycleStatus.RECOVERING}
+        needs_reconciliation = (recovered.status in {CycleStatus.EXECUTING, CycleStatus.RECOVERING}
+                                or bool(open_operations))
+        if open_operations:
+            note = ("Unfinished operations are not replayed; inspect and reconcile before retry. "
+                    + ", ".join(f"{op_id}:{kind}" for op_id, kind in sorted(open_operations.items())))
+        elif needs_reconciliation:
+            note = "External side effects are not replayed; inspect and reconcile before retry."
+        else:
+            note = ""
         return {"checkpoint": recovered, "replayed_events": len(events),
                 "replayed_event_types": tuple(replayed_types),
                 "anchor_seq": anchor["seq"], "last_replayed_seq": last_seq,
+                "open_operations": tuple(sorted(open_operations)),
                 "needs_reconciliation": needs_reconciliation,
-                "reconciliation_note": ("External side effects are not replayed; inspect and reconcile before retry."
-                    if needs_reconciliation else "")}
+                "reconciliation_note": note}

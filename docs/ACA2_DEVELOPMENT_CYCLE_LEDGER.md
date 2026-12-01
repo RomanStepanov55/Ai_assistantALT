@@ -238,3 +238,9 @@ This ledger records project work cycles as concise decision/outcome/change summa
 ## Cycle 2026-12-01 — journal result commit sequence inspector
 - Added read-only scanner for journaled PREPARED/COMMITTED/ABORTED markers, detecting pending intents, malformed markers, repeated prepare and unmatched/duplicate terminal markers.
 - Scanner is diagnostic only and does not repair or resume execution. Tests authored, not run locally.
+
+
+## Cycle 2026-12-01 — integrated recovery audit
+- Added a read-only composition layer combining candidate checkpoint replay, cycle/result integrity, reconciliation planning and journal result-commit sequence inspection.
+- Audit failures, pending commit markers, journal sequence anomalies and interrupted execution candidates are surfaced as blockers; clear diagnostics still do not authorize resume.
+- Added focused tests and documentation; files reread from GitHub after commits. Tests not executed locally.

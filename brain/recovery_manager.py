@@ -23,6 +23,9 @@ class RecoveryManager:
     ENVELOPE = {"operation_prepared", "operation_applied", "operation_committed",
                 "operation_aborted", "result_commit_prepared",
                 "result_commit_committed", "result_commit_aborted"}
+    # Evidence markers describe durable evidence mutations. They are not state
+    # deltas either: the checkpoint carries the evidence view.
+    EVIDENCE_MARKERS = {"evidence_recorded", "evidence_updated"}
 
     def recover(self, store, cycle_id: str):
         if not isinstance(cycle_id, str) or not cycle_id.strip():
@@ -65,6 +68,12 @@ class RecoveryManager:
             kind, data = event.get("event_type"), event.get("payload")
             if not isinstance(data, dict):
                 raise ReplayError("event payload must be a dict")
+            if kind in self.EVIDENCE_MARKERS:
+                if (not isinstance(data.get("evidence_id"), str)
+                        or not data["evidence_id"].strip()):
+                    raise ReplayError("evidence marker is malformed")
+                replayed_types.append(kind)
+                continue
             if kind in self.ENVELOPE:
                 if kind.startswith("operation_"):
                     key = data.get("op_id")

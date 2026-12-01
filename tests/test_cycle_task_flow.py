@@ -5,6 +5,7 @@ from brain.contracts import CycleStatus
 from brain.agent_protocol import AgentDescriptor,AgentRegistry
 from brain.coordinator_registry import CoordinatorDescriptor,CoordinatorRegistry
 from brain.task_orchestrator import AgentScheduler,TaskSpec
+from brain.cycle_kernel import CycleKernel
 
 
 def prepared():
@@ -37,3 +38,30 @@ def test_registration_requires_planning():
     s.transition(CycleStatus.DELEGATING)
     with pytest.raises(RuntimeError):
         CycleTaskFlow(s,sched,coords,agents).add_tasks([TaskSpec("t","task")])
+
+
+def test_task_flow_uses_injected_kernel_for_execution_transition():
+    s,sched,agents,coords=prepared()
+    class SpyKernel(CycleKernel):
+        def __init__(self,state):
+            super().__init__(state)
+            self.transition_targets=[]
+        def transition(self,target,**kwargs):
+            self.transition_targets.append(target)
+            return super().transition(target,**kwargs)
+    kernel=SpyKernel(s)
+    flow=CycleTaskFlow(s,sched,coords,agents,kernel=kernel)
+    flow.add_tasks([TaskSpec("t","task",required_capabilities=("research",))])
+    s.transition(CycleStatus.DELEGATING)
+    dispatched,rejected=flow.dispatch_ready()
+    assert len(dispatched)==1 and not rejected
+    flow.start_reserved()
+    assert kernel.transition_targets==[CycleStatus.EXECUTING]
+    assert s.status==CycleStatus.EXECUTING
+
+
+def test_task_flow_rejects_kernel_with_different_state():
+    s,sched,agents,coords=prepared()
+    other=CognitiveStateManager.create("other","goal")
+    with pytest.raises(ValueError):
+        CycleTaskFlow(s,sched,coords,agents,kernel=CycleKernel(other))

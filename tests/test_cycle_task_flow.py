@@ -27,6 +27,9 @@ def test_task_flow_register_dispatch_start():
     started=flow.start_reserved()
     assert len(started)==1 and s.status==CycleStatus.EXECUTING
     assert sched.status("t").value=="RUNNING"
+    dispatch=s.checkpoint.state["dispatch_assignments"]
+    assert dispatch[0]["status"]=="RUNNING"
+    assert started[0].assignment_id in s.checkpoint.state["execution_started_assignment_ids"]
 
 
 def test_registration_requires_planning():

@@ -227,3 +227,9 @@ This ledger records project work cycles as concise decision/outcome/change summa
 - Result ingestion now attempts optimistic rollback of the cycle receipt if scheduler terminalization fails after receipt recording.
 - Failure reports distinguish successful compensation from compensation failure requiring integrity review.
 - Best-effort only: no atomic transaction across state/scheduler/journal; concurrency and journal gaps remain. Tests authored, not run locally.
+
+
+## Cycle 2026-12-01 — journal-aware result ingestion boundary
+- Added optional journal intent/commit/abort markers to result ingestion, with prepare failure preventing state/scheduler mutation and post-commit marker failure explicitly requiring reconciliation.
+- Journal events contain only compact task/agent/outcome metadata. Protocol is not atomic; crash windows and optional wiring remain.
+- Added focused tests and documentation; tests not executed locally.

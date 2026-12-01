@@ -135,7 +135,7 @@ def test_illegal_transition_leaves_no_intent(tmp_path):
     runtime.initialize()
     before = len(store.events(cycle_id="cycle-1"))
     with pytest.raises(Exception):
-        runtime.transition(CycleStatus.COMPLETED, op_id="op-bad")
+        runtime.transition(CycleStatus.REASONING, op_id="op-bad")  # illegal skip
     assert state.status is CycleStatus.CREATED
     assert not [e for e in store.events(cycle_id="cycle-1")
                 if e["event_type"] == "lifecycle_transition"]
@@ -277,6 +277,20 @@ def test_aborted_operation_cannot_be_reused(tmp_path):
     store.abort_operation("op-x", "test abort")
     with pytest.raises(OperationStateError):
         store.prepare_operation("cycle-1", "op-x", "noop", {"a": 1})
+    store.close()
+
+
+def test_transition_cannot_bypass_verified_completion(tmp_path):
+    runtime, store, state, scheduler, evidence = build(tmp_path)
+    runtime.initialize()
+    advance_to_planning(runtime)
+    with pytest.raises(RuntimeError, match="complete"):
+        runtime.transition(CycleStatus.COMPLETED, op_id="op-bypass",
+                           success_criteria_met=True, verification_passed=True)
+    with pytest.raises(RuntimeError, match="reflect"):
+        runtime.transition(CycleStatus.REFLECTING, op_id="op-skip")
+    assert state.status is CycleStatus.PLANNING
+    assert store.get_operation("op-bypass") is None
     store.close()
 
 

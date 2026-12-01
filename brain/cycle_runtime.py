@@ -251,6 +251,13 @@ class CycleRuntime:
                    success_criteria_met: bool = False,
                    verification_passed: bool = False) -> RuntimeReport:
         target = target if isinstance(target, CycleStatus) else CycleStatus(target)
+        # Verified completion and reflection have dedicated gates; a raw
+        # transition must not be able to bypass the recorded verification
+        # summary that `complete()` checks.
+        if target is CycleStatus.COMPLETED:
+            raise RuntimeError("COMPLETED requires complete(); a raw transition may not bypass verification")
+        if target is CycleStatus.REFLECTING:
+            raise RuntimeError("REFLECTING requires reflect(); a raw transition may not skip criteria evaluation")
         request = {"target": target.value, "reason": reason,
                    "success_criteria_met": success_criteria_met,
                    "verification_passed": verification_passed}

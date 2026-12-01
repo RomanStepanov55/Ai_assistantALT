@@ -65,7 +65,9 @@ returned from the journal without executing the mutation again.
 | `result_commit_prepared/committed/aborted` | result-ingestion sub-transaction markers | classified only |
 
 `RecoveryManager` treats envelope events as bookkeeping: it tracks open
-operation IDs and reports them, but never applies them to state.
+operation IDs and reports them, but never applies them to state. An operation
+that was never started has no durable record at all, which is distinct from a
+`PREPARED` record that may or may not have reached an owner.
 
 ## Sequence diagram
 
@@ -167,8 +169,8 @@ All commands run in the worktree on Windows, Python 3.13.1, pytest 9.2.0.
 
 | Suite | Result |
 | --- | --- |
-| `python -m pytest tests -q` | **480 passed** in 19.48 s |
-| `python -m pytest tests/test_cycle_runtime.py -q` | **16 passed** in 1.04 s |
+| `python -m pytest tests -q` | **484 passed** in 19.62 s |
+| `python -m pytest tests/test_cycle_runtime.py -q` | **17 passed** in 1.15 s |
 | ACA2 runtime-adjacent suites (cycle kernel, journal, recovery, task flow, ingestion, scheduler, budget, evidence, verification, reflection, completion) | covered inside the 480 and passing |
 
 `tests/test_cycle_runtime.py` contains:
@@ -178,6 +180,7 @@ All commands run in the worktree on Windows, Python 3.13.1, pytest 9.2.0.
 - replay of committed operations with no state revision or event growth;
 - operation-ID conflict detection;
 - illegal transition leaves no `lifecycle_transition` intent;
+- raw transition cannot bypass `reflect()`/`complete()` gates;
 - mutation failure aborts without changing state;
 - persistence failure leaves `APPLIED` and blocks silent retry;
 - `PREPARED`-only operation is incomplete, not fact;

@@ -257,3 +257,9 @@ This ledger records project work cycles as concise decision/outcome/change summa
 - CycleTaskFlow now synchronizes dispatch record statuses and started assignment IDs using optimistic state revision checks, and fails closed on malformed or unmatched state records.
 - Added test assertions for synchronized RUNNING status and start receipt. Sequential scheduler/state operations remain non-transactional; partial start may require reconciliation.
 - GitHub read-back verification pending; tests authored, not executed locally.
+
+
+## Cycle 2026-12-01 — explicit completion entry gate
+- Added `complete_cycle`: only transitions REFLECTING to COMPLETED when the persisted verification summary is well-formed, explicitly complete, has no unresolved criteria, and contains a non-empty all-met criteria result set.
+- Optional CycleKernel integration routes transition through the kernel/journal boundary; optimistic revision checks guard stale snapshots.
+- Added tests for passed, unresolved, malformed, wrong-state and revision-conflict cases. Tests not executed locally; the gate trusts the recorded summary and does not independently revalidate evidence.

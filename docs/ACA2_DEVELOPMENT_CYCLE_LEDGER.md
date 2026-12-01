@@ -250,3 +250,10 @@ This ledger records project work cycles as concise decision/outcome/change summa
 - Corrected a consistency gap: accepted result ingestion now updates the cycle dispatch assignment to the terminal status alongside the result receipt, avoiding stale ASSIGNED/RUNNING dispatch status after scheduler terminalization.
 - Added identity checks against the matching dispatch assignment; malformed or missing assignment records fail before mutation.
 - Compensation restores prior receipt and dispatch lists together (best effort). Updated tests to cover synchronization and compensation. Tests authored, not executed locally.
+
+
+## Cycle 2026-12-01 — task start dispatch-state synchronization
+- Audited task flow registration→reservation→start and found start updated scheduler status to RUNNING but left cycle dispatch metadata ASSIGNED.
+- CycleTaskFlow now synchronizes dispatch record statuses and started assignment IDs using optimistic state revision checks, and fails closed on malformed or unmatched state records.
+- Added test assertions for synchronized RUNNING status and start receipt. Sequential scheduler/state operations remain non-transactional; partial start may require reconciliation.
+- GitHub read-back verification pending; tests authored, not executed locally.

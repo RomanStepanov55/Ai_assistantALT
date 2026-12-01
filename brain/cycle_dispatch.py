@@ -1,7 +1,10 @@
 """State-aware dispatch facade: bounded routing reservations reflected in cycle state.
 
-This layer requires the cycle to be in DELEGATING, and it records only a
-reservation plan. It does not execute agent work or persist external effects.
+Dispatch is allowed while the cycle is DELEGATING (first wave) or EXECUTING
+(later waves in the same cycle). A later-wave reservation is only possible for a
+task whose dependencies have already succeeded, because the scheduler enforces
+the DAG before issuing a reservation. This layer records only a reservation plan;
+it does not execute agent work or persist external effects.
 """
 from __future__ import annotations
 
@@ -10,9 +13,14 @@ from typing import Optional
 
 from .agent_protocol import AgentRegistry
 from .cognitive_state_manager import CognitiveStateManager
+from .contracts import CycleStatus
 from .coordinator_registry import CoordinatorRegistry
 from .dispatch_planner import DispatchPlan, plan_dispatch
 from .task_orchestrator import AgentScheduler, TaskSpec
+
+# Wave 1 is reserved while the cycle is still DELEGATING; every later wave is
+# reserved while the cycle is EXECUTING. No other phase may add reservations.
+DISPATCH_PHASES = frozenset({CycleStatus.DELEGATING, CycleStatus.EXECUTING})
 
 
 @dataclass(frozen=True)
@@ -33,12 +41,12 @@ class DispatchCompensationError(RuntimeError):
 def dispatch_into_cycle(task: TaskSpec, *, state: CognitiveStateManager,
                        coordinators: CoordinatorRegistry, agents: AgentRegistry,
                        scheduler: AgentScheduler) -> CycleDispatchResult:
-    """Reserve and record a task only while the cycle is explicitly DELEGATING."""
-    from .contracts import CycleStatus
+    """Reserve and record a task while the cycle is DELEGATING or EXECUTING."""
     if not isinstance(state, CognitiveStateManager):
         raise TypeError("state must be CognitiveStateManager")
-    if state.status != CycleStatus.DELEGATING:
-        raise RuntimeError("dispatch requires cycle status DELEGATING")
+    if state.status not in DISPATCH_PHASES:
+        raise RuntimeError(
+            f"dispatch requires cycle status DELEGATING or EXECUTING, not {state.status.value}")
     snap = state.snapshot()
     plan = plan_dispatch(task, coordinators=coordinators, agents=agents,
                          scheduler=scheduler)
@@ -55,19 +63,21 @@ def dispatch_into_cycle(task: TaskSpec, *, state: CognitiveStateManager,
     try:
         revision = state.update_state(patch, expected_revision=snap.revision)
     except Exception as exc:
-        # Compensation is only safe while the reservation still exists; refund
-        # the reservation budget only after the cancel provably succeeded.
+        # Compensation is only safe while the reservation still exists. The
+        # reservation never started and cycle state never accepted it, so it is
+        # released (not cancelled): dependents must stay runnable and a retry
+        # must be able to reserve the same task again.
         try:
-            scheduler.cancel(task.task_id)
-        except Exception as cancel_exc:
+            scheduler.release(task.task_id)
+        except Exception as release_exc:
             raise DispatchCompensationError(
-                "state update failed and the scheduler reservation could not be cancelled") from cancel_exc
+                "state update failed and the scheduler reservation could not be released") from release_exc
         budget = getattr(scheduler, "budget", None)
         if budget is not None:
             try:
                 budget.refund(steps=1, calls=1)
             except Exception as refund_exc:
                 raise DispatchCompensationError(
-                    "reservation was cancelled but its budget refund failed") from refund_exc
+                    "reservation was released but its budget refund failed") from refund_exc
         raise exc
     return CycleDispatchResult(plan, revision, True)

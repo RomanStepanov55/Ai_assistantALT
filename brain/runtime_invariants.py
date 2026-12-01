@@ -40,6 +40,46 @@ _POST_EXECUTION = {CycleStatus.VERIFYING, CycleStatus.REFLECTING,
                    CycleStatus.COMPLETED, CycleStatus.FAILED, CycleStatus.CANCELLED}
 
 
+def _dependency_issues(specs_by_id: dict) -> list:
+    """Validate dependency identity and acyclicity independent of the scheduler."""
+    issues = []
+    declared = set(specs_by_id)
+    for task_id, spec in specs_by_id.items():
+        dependencies = spec.get("dependencies", [])
+        if (not isinstance(dependencies, list)
+                or any(not isinstance(dep, str) or not dep.strip() for dep in dependencies)):
+            issues.append(InvariantIssue("INVALID_DEPENDENCIES",
+                                         f"task {task_id} has malformed dependencies"))
+            continue
+        if len(set(dependencies)) != len(dependencies):
+            issues.append(InvariantIssue("DUPLICATE_DEPENDENCY",
+                                         f"task {task_id} repeats a dependency"))
+        missing = sorted(set(dependencies) - declared)
+        if missing:
+            issues.append(InvariantIssue("UNKNOWN_DEPENDENCY",
+                                         f"task {task_id} depends on undeclared tasks: {missing}"))
+    visiting, visited = set(), set()
+
+    def visit(task_id):
+        if task_id in visiting:
+            issues.append(InvariantIssue("DEPENDENCY_CYCLE",
+                                         f"dependency cycle passes through {task_id}"))
+            return
+        if task_id in visited or task_id not in specs_by_id:
+            return
+        visiting.add(task_id)
+        dependencies = specs_by_id[task_id].get("dependencies", [])
+        if isinstance(dependencies, list):
+            for dependency in dependencies:
+                visit(dependency)
+        visiting.discard(task_id)
+        visited.add(task_id)
+
+    for task_id in specs_by_id:
+        visit(task_id)
+    return issues
+
+
 def check_invariants(*, state: CognitiveStateManager,
                      scheduler: Optional[AgentScheduler] = None,
                      budget: Optional[BudgetManager] = None,
@@ -61,6 +101,7 @@ def check_invariants(*, state: CognitiveStateManager,
     status = snap.checkpoint.status
 
     spec_ids = []
+    specs_by_id = {}
     specs = payload.get("task_specs", [])
     if not isinstance(specs, list):
         issues.append(InvariantIssue("INVALID_TASK_SPECS", "task_specs must be a list"))
@@ -72,6 +113,10 @@ def check_invariants(*, state: CognitiveStateManager,
         if spec["task_id"] in spec_ids:
             issues.append(InvariantIssue("DUPLICATE_TASK", f"duplicate task identity: {spec['task_id']}"))
         spec_ids.append(spec["task_id"])
+        specs_by_id[spec["task_id"]] = spec
+
+    dependency_issues = _dependency_issues(specs_by_id)
+    issues.extend(dependency_issues)
 
     dispatch = payload.get("dispatch_assignments", [])
     dispatch_by_task = {}
@@ -191,6 +236,43 @@ def check_invariants(*, state: CognitiveStateManager,
             if record.get("agent_id") != dispatch_by_task[task_id].get("agent_id"):
                 issues.append(InvariantIssue("ASSIGNMENT_MISMATCH",
                                              f"{task_id}: assigned agent differs between owners"))
+        # Dependency semantics hold in every phase: a started or terminal task
+        # must have satisfied dependencies, a blocked task must trace to a
+        # failed dependency, and a queued task must not sit behind a failure.
+        for task_id, record in snapshot.items():
+            spec = specs_by_id.get(task_id)
+            if spec is None:
+                continue
+            dependencies = spec.get("dependencies", [])
+            if not isinstance(dependencies, list):
+                continue
+            live = record["status"]
+            dep_states = {dep: snapshot.get(dep, {}).get("status")
+                          for dep in dependencies}
+            if live in {"ASSIGNED", "RUNNING", "SUCCEEDED", "FAILED"}:
+                unmet = sorted(dep for dep, dep_state in dep_states.items()
+                               if dep_state != "SUCCEEDED")
+                if unmet:
+                    issues.append(InvariantIssue(
+                        "DEPENDENCY_SATISFACTION",
+                        f"task {task_id} is {live} with unsatisfied dependencies: {unmet}"))
+            elif live == "BLOCKED":
+                if not dependencies:
+                    issues.append(InvariantIssue(
+                        "BLOCKED_WITHOUT_DEPENDENCY",
+                        f"task {task_id} is BLOCKED without dependencies"))
+                elif not any(dep_state in {"FAILED", "BLOCKED", "CANCELLED"}
+                             for dep_state in dep_states.values()):
+                    issues.append(InvariantIssue(
+                        "BLOCKED_WITHOUT_FAILED_DEPENDENCY",
+                        f"task {task_id} is BLOCKED without a failed dependency"))
+            elif live == "QUEUED":
+                failed = sorted(dep for dep, dep_state in dep_states.items()
+                                if dep_state in {"FAILED", "BLOCKED", "CANCELLED"})
+                if failed:
+                    issues.append(InvariantIssue(
+                        "QUEUED_WITH_FAILED_DEPENDENCY",
+                        f"task {task_id} is QUEUED behind failed dependencies: {failed}"))
         if status in _POST_EXECUTION:
             active = [tid for tid, record in snapshot.items() if record["status"] not in _TERMINAL_TASKS]
             if active:

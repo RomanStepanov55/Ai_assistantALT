@@ -58,8 +58,10 @@ class CycleTaskFlow:
         return tuple(t.task_id for t in tasks)
 
     def dispatch_ready(self,*,capabilities=None):
-        if self.state.status!=CycleStatus.DELEGATING:
-            raise RuntimeError("dispatch requires DELEGATING")
+        # Wave 1 is reserved in DELEGATING; later waves are reserved while the
+        # cycle is already EXECUTING. The scheduler still enforces dependencies.
+        if self.state.status not in {CycleStatus.DELEGATING,CycleStatus.EXECUTING}:
+            raise RuntimeError("dispatch requires DELEGATING or EXECUTING")
         caps=set(capabilities or ())
         if capabilities is None:
             caps={c for a in self.agents.enabled() for c in a.capabilities}

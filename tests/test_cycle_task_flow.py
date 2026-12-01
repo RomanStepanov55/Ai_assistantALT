@@ -84,3 +84,36 @@ def test_task_flow_rejects_duplicate_task_id_across_batches():
     with pytest.raises(RuntimeError):
         flow.add_tasks([TaskSpec("first","duplicate task")])
     assert [record["task_id"] for record in s.checkpoint.state["task_specs"]]==["first"]
+
+
+def test_dispatch_ready_is_allowed_in_executing_for_a_later_wave():
+    s,sched,agents,coords=prepared()
+    flow=CycleTaskFlow(s,sched,coords,agents)
+    flow.add_tasks([TaskSpec("first","first task",required_capabilities=("research",)),
+                    TaskSpec("second","second task",dependencies=("first",),
+                             required_capabilities=("research",))])
+    s.transition(CycleStatus.DELEGATING)
+    dispatched,rejected=flow.dispatch_ready()
+    assert [result.plan.task_id for result in dispatched]==["first"] and not rejected
+    started=flow.start_reserved()
+    assert s.status==CycleStatus.EXECUTING
+    # The scheduler is the owner of execution progress; finishing the first
+    # assignment makes the dependent task structurally ready.
+    sched.finish(started[0].assignment_id,success=True)
+    later,rejected=flow.dispatch_ready()
+    assert [result.plan.task_id for result in later]==["second"] and not rejected
+    assert s.status==CycleStatus.EXECUTING
+    assert sched.status("second").value=="ASSIGNED"
+
+
+def test_dispatch_ready_is_rejected_outside_the_execution_window():
+    s,sched,agents,coords=prepared()
+    flow=CycleTaskFlow(s,sched,coords,agents)
+    flow.add_tasks([TaskSpec("t","task",required_capabilities=("research",))])
+    s.transition(CycleStatus.DELEGATING)
+    flow.dispatch_ready()
+    flow.start_reserved()
+    s.transition(CycleStatus.VERIFYING)
+    assert s.status==CycleStatus.VERIFYING
+    with pytest.raises(RuntimeError,match="DELEGATING or EXECUTING"):
+        flow.dispatch_ready()

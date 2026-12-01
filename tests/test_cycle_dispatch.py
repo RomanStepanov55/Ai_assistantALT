@@ -30,11 +30,50 @@ def test_dispatch_reservation_recorded_in_cycle_state():
     assert s.status("task")==result.plan.assignment.status
 
 
-def test_requires_delegating_phase():
+def test_dispatch_allowed_in_executing_for_a_ready_task():
     state,c,a,s,t=setup()
     state.transition(CycleStatus.EXECUTING)
-    with pytest.raises(RuntimeError,match="DELEGATING"):
+    result=dispatch_into_cycle(t,state=state,coordinators=c,agents=a,scheduler=s)
+    assert result.reserved and result.recorded
+    entry=state.snapshot().checkpoint.state["dispatch_assignments"][0]
+    assert entry["task_id"]=="task" and entry["status"]=="ASSIGNED"
+
+
+def test_dispatch_rejected_before_delegating():
+    state,c,a,s,t=setup()
+    state=CognitiveStateManager.create("cycle","goal")
+    state.transition(CycleStatus.UNDERSTANDING)
+    state.transition(CycleStatus.REASONING)
+    state.transition(CycleStatus.PLANNING)
+    before=state.snapshot()
+    with pytest.raises(RuntimeError,match="DELEGATING or EXECUTING"):
         dispatch_into_cycle(t,state=state,coordinators=c,agents=a,scheduler=s)
+    assert state.snapshot().revision==before.revision
+    assert s.status("task").value=="QUEUED"
+
+
+def test_dispatch_rejected_after_execution():
+    state,c,a,s,t=setup()
+    state.transition(CycleStatus.EXECUTING)
+    state.transition(CycleStatus.VERIFYING)
+    with pytest.raises(RuntimeError,match="DELEGATING or EXECUTING"):
+        dispatch_into_cycle(t,state=state,coordinators=c,agents=a,scheduler=s)
+
+
+def test_dependent_task_is_not_reserved_before_its_dependency_succeeds():
+    state,c,a,s,_=setup()
+    dependent=TaskSpec("dependent","downstream",dependencies=("task",),
+                       required_capabilities=("analyze",))
+    s.add_tasks([dependent])
+    first=dispatch_into_cycle(TaskSpec("task","analysis",
+        required_capabilities=("analyze",)),state=state,coordinators=c,agents=a,scheduler=s)
+    assert first.reserved
+    before=state.snapshot()
+    blocked=dispatch_into_cycle(dependent,state=state,coordinators=c,agents=a,scheduler=s)
+    assert not blocked.reserved
+    assert "dependencies are not satisfied" in blocked.plan.reason
+    assert state.snapshot().revision==before.revision
+    assert s.status("dependent").value=="QUEUED"
 
 
 def test_failed_routing_does_not_change_state():

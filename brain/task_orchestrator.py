@@ -42,6 +42,10 @@ class TaskSpec:
             object.__setattr__(self, name, tuple(x.strip() for x in value))
         if self.task_id in self.dependencies:
             raise ValueError("task cannot depend on itself")
+        if len(set(self.dependencies)) != len(self.dependencies):
+            # A repeated dependency is ambiguous: it would be counted twice by
+            # any wave-depth computation and hides a planning mistake.
+            raise ValueError("dependencies must not repeat")
         if isinstance(self.priority, bool) or not isinstance(self.priority, int):
             raise ValueError("priority must be an integer")
 
@@ -111,20 +115,66 @@ class AgentScheduler:
             visit(task_id)
 
     def _refresh_blocked(self):
-        for record in self._tasks.values():
-            if record.status == TaskStatus.QUEUED:
+        # Failure propagates transitively: a dependent of a blocked task is
+        # blocked too. A single pass depends on dict insertion order, so repeat
+        # until stable; the task graph is finite and already known to be acyclic.
+        changed = True
+        while changed:
+            changed = False
+            for record in self._tasks.values():
+                if record.status != TaskStatus.QUEUED:
+                    continue
                 deps = [self._tasks[d].status for d in record.spec.dependencies]
-                if any(s in {TaskStatus.FAILED, TaskStatus.BLOCKED, TaskStatus.CANCELLED} for s in deps):
+                if any(s in {TaskStatus.FAILED, TaskStatus.BLOCKED, TaskStatus.CANCELLED}
+                       for s in deps):
                     record.status = TaskStatus.BLOCKED
+                    changed = True
 
-    def ready_tasks(self, *, capabilities: Iterable[str] = ()) -> tuple:
+    def dependency_ready(self) -> tuple:
+        """Queued tasks whose dependencies have all succeeded.
+
+        No capability filter is applied: this is the structural readiness
+        frontier of the DAG. Routing decides later whether an agent can serve a
+        task. Ordering is deterministic: priority descending, then task ID.
+        """
         self._refresh_blocked()
-        caps = set(capabilities)
         ready = [r.spec for r in self._tasks.values()
                  if r.status == TaskStatus.QUEUED
-                 and all(self._tasks[d].status == TaskStatus.SUCCEEDED for d in r.spec.dependencies)
-                 and set(r.spec.required_capabilities).issubset(caps)]
+                 and all(self._tasks[d].status == TaskStatus.SUCCEEDED
+                         for d in r.spec.dependencies)]
         return tuple(sorted(ready, key=lambda t: (-t.priority, t.task_id)))
+
+    def ready_tasks(self, *, capabilities: Iterable[str] = ()) -> tuple:
+        caps = set(capabilities)
+        return tuple(spec for spec in self.dependency_ready()
+                     if set(spec.required_capabilities).issubset(caps))
+
+    def dependency_waves(self) -> tuple:
+        """Return deterministic dependency waves as tuples of task IDs.
+
+        Wave 1 contains tasks without dependencies. A task's wave is one plus
+        the highest wave among its dependencies. Task IDs are sorted inside a
+        wave, so a caller can dispatch a wave reproducibly.
+        """
+        resolved = {}
+        visiting = set()
+
+        def wave_of(task_id):
+            if task_id in resolved:
+                return resolved[task_id]
+            if task_id in visiting:
+                raise SchedulerError("dependency cycle detected")
+            visiting.add(task_id)
+            deps = self._tasks[task_id].spec.dependencies
+            value = 1 + max((wave_of(dep) for dep in deps), default=0)
+            visiting.remove(task_id)
+            resolved[task_id] = value
+            return value
+
+        buckets = {}
+        for task_id in self._tasks:
+            buckets.setdefault(wave_of(task_id), []).append(task_id)
+        return tuple(tuple(sorted(buckets[index])) for index in sorted(buckets))
 
     def assign(self, task_id: str, agent_id: str, *, capabilities: Iterable[str] = ()) -> Assignment:
         if not isinstance(agent_id, str) or not agent_id.strip():
@@ -199,6 +249,26 @@ class AgentScheduler:
         record.status = TaskStatus.CANCELLED
         self._refresh_blocked()
 
+    def release(self, task_id: str) -> None:
+        """Return an untouched reservation to QUEUED (dispatch compensation).
+
+        Valid only for an ASSIGNED task that never started. This is not a
+        cancellation: dependents must not be blocked by a reservation that
+        cycle state never accepted, because the dispatch may be retried.
+        """
+        if task_id not in self._tasks:
+            raise KeyError(task_id)
+        record = self._tasks[task_id]
+        if record.status != TaskStatus.ASSIGNED or record.assignment is None:
+            raise SchedulerError("only an assigned, unstarted task can be released")
+        assignment_id = record.assignment.assignment_id
+        record.assignment = None
+        record.status = TaskStatus.QUEUED
+        record.outcome = ""
+        # The counter is monotonic, so a released number is never reissued;
+        # removing it from the identity set keeps snapshot comparison honest.
+        self._assignment_ids.discard(assignment_id)
+
     def _by_assignment(self, assignment_id):
         for record in self._tasks.values():
             if record.assignment and record.assignment.assignment_id == assignment_id:
@@ -217,14 +287,20 @@ class AgentScheduler:
     def restore_from_snapshot(self, records: dict) -> None:
         """Reconstruct scheduler bookkeeping from a declared cycle snapshot.
 
-        This never starts new work: it replays recorded statuses only, refuses
-        unknown tasks, duplicate assignment IDs, and slot-limit divergence.
+        This never starts new work: it replays recorded statuses only. The
+        snapshot must cover every declared task; unknown or missing tasks,
+        duplicate assignment IDs, slot-limit divergence, unmet dependencies and
+        inconsistent blocked/queued states are refused. Validation is atomic:
+        a refused snapshot leaves the scheduler unchanged.
         """
         if not isinstance(records, dict):
             raise TypeError("records must be a dict")
         unknown = set(records) - set(self._tasks)
         if unknown:
             raise SchedulerError(f"snapshot references unknown tasks: {sorted(unknown)}")
+        missing = set(self._tasks) - set(records)
+        if missing:
+            raise SchedulerError(f"snapshot omits declared tasks: {sorted(missing)}")
         assignment_ids = set()
         proposed = {}
         for task_id, data in records.items():
@@ -234,10 +310,11 @@ class AgentScheduler:
                 status = TaskStatus(data.get("status"))
             except Exception as exc:
                 raise SchedulerError(f"invalid status for {task_id}") from exc
-            record = self._tasks[task_id]
             outcome = data.get("outcome", "")
             if not isinstance(outcome, str):
                 raise SchedulerError(f"invalid outcome for {task_id}")
+            record = _TaskRecord(self._tasks[task_id].spec, status=status,
+                                 outcome=outcome.strip())
             if status in {TaskStatus.ASSIGNED, TaskStatus.RUNNING,
                           TaskStatus.SUCCEEDED, TaskStatus.FAILED}:
                 assignment_id = data.get("assignment_id")
@@ -250,23 +327,61 @@ class AgentScheduler:
                     raise SchedulerError(f"duplicate assignment ID in snapshot: {assignment_id}")
                 assignment_ids.add(assignment_id)
                 record.assignment = Assignment(assignment_id, task_id, agent_id.strip(), status)
-            elif status == TaskStatus.QUEUED:
-                record.assignment = None
+            elif status == TaskStatus.CANCELLED:
+                # A cancelled reservation may still have an identity. Preserve
+                # it so both owners report the same assignment.
+                assignment_id = data.get("assignment_id")
+                agent_id = data.get("agent_id")
+                if assignment_id is not None or agent_id is not None:
+                    if not isinstance(assignment_id, str) or not assignment_id.strip():
+                        raise SchedulerError(f"invalid assignment ID for {task_id}")
+                    if not isinstance(agent_id, str) or not agent_id.strip():
+                        raise SchedulerError(f"invalid agent ID for {task_id}")
+                    if assignment_id in assignment_ids:
+                        raise SchedulerError(f"duplicate assignment ID in snapshot: {assignment_id}")
+                    assignment_ids.add(assignment_id)
+                    record.assignment = Assignment(assignment_id, task_id, agent_id.strip(), status)
             else:
                 record.assignment = None
-            record.status = status
-            record.outcome = outcome.strip()
             proposed[task_id] = record
+
+        failed_states = {TaskStatus.FAILED, TaskStatus.BLOCKED, TaskStatus.CANCELLED}
+        # Cycle state records only dispatched tasks, so dependents that a local
+        # failure cascade blocked have no dispatch record at all. Blocking is a
+        # pure function of dependency status, so derive it during reconstruction
+        # instead of demanding a record the state schema never stores. The graph
+        # is acyclic, so a fixpoint is reached in at most len(proposed) passes.
+        changed = True
+        while changed:
+            changed = False
+            for record in proposed.values():
+                if record.status != TaskStatus.QUEUED:
+                    continue
+                if any(proposed[d].status in failed_states for d in record.spec.dependencies):
+                    record.status = TaskStatus.BLOCKED
+                    changed = True
         for task_id, record in proposed.items():
+            dep_statuses = [proposed[d].status for d in record.spec.dependencies]
             if record.status in {TaskStatus.ASSIGNED, TaskStatus.RUNNING,
                                  TaskStatus.SUCCEEDED, TaskStatus.FAILED}:
                 unmet = [dependency for dependency in record.spec.dependencies
-                         if proposed.get(dependency) is None
-                         or proposed[dependency].status != TaskStatus.SUCCEEDED]
+                         if proposed[dependency].status != TaskStatus.SUCCEEDED]
                 if unmet:
                     raise SchedulerError(
                         f"{task_id} is {record.status.value} with unsatisfied "
                         f"dependencies: {sorted(unmet)}")
+            elif record.status == TaskStatus.BLOCKED:
+                if not record.spec.dependencies:
+                    raise SchedulerError(f"{task_id} is BLOCKED without dependencies")
+                if not any(state in failed_states for state in dep_statuses):
+                    raise SchedulerError(
+                        f"{task_id} is BLOCKED without a failed dependency")
+            elif record.status == TaskStatus.QUEUED:
+                if any(state in failed_states for state in dep_statuses):
+                    # Unreachable after derivation; kept as a guard against a
+                    # future change that stops deriving blocked dependents.
+                    raise SchedulerError(
+                        f"{task_id} is QUEUED with a failed dependency; expected BLOCKED")
         active = sum(r.status in {TaskStatus.ASSIGNED, TaskStatus.RUNNING}
                      for r in proposed.values())
         if active > self.max_parallel:

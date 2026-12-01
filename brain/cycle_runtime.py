@@ -23,12 +23,15 @@ from .contracts import AgentResult, CycleCheckpoint, CycleStatus
 from .coordinator_registry import CoordinatorRegistry
 from .cycle_dispatch import DispatchCompensationError, dispatch_into_cycle
 from .cycle_journal_bridge import CycleJournalBridge
+from .cycle_waves import WaveReport, plan_next_wave
 from .reflection_entry import enter_reflection
 from .completion_entry import complete_cycle
 from .evidence_store import EvidenceStore
 from .evidence_validator import EvidenceValidator
 from .local_event_store import LocalEventStore
 from .result_ingestion import ingest_agent_result
+from .runtime_events import ENVELOPE_EVENTS
+from .runtime_reconciliation import ReconciliationReport, reconcile as reconcile_checkpoint
 from .task_orchestrator import AgentScheduler, TaskSpec, TaskStatus
 from .verification_entry import enter_verification
 
@@ -41,14 +44,6 @@ class PartialEffectError(RuntimeTransactionError):
     """A mutation changed an owner before failing; it must not be aborted."""
 
 
-# Journal event types that carry operation bookkeeping rather than state deltas.
-# Recovery must inspect them, never replay them as facts.
-ENVELOPE_EVENTS = frozenset({
-    "operation_prepared", "operation_applied", "operation_committed", "operation_aborted",
-    "result_commit_prepared", "result_commit_committed", "result_commit_aborted",
-})
-
-
 @dataclass(frozen=True)
 class RuntimeReport:
     op_id: str
@@ -56,6 +51,31 @@ class RuntimeReport:
     replayed: bool
     revision: int
     payload: dict
+
+
+@dataclass(frozen=True)
+class WaveDispatchReport:
+    """Outcome of reserving one wave; every reservation is its own operation."""
+
+    dispatched: tuple
+    failed: tuple
+    wave: WaveReport
+
+    @property
+    def complete(self) -> bool:
+        return bool(self.dispatched) and not self.failed
+
+
+@dataclass(frozen=True)
+class WaveStartReport:
+    """Outcome of starting every reserved assignment in a deterministic order."""
+
+    started: tuple
+    failed: tuple
+
+    @property
+    def complete(self) -> bool:
+        return bool(self.started) and not self.failed
 
 
 @dataclass(frozen=True)
@@ -244,7 +264,14 @@ class CycleRuntime:
         if commit_if is not None and not commit_if(payload):
             raise RuntimeTransactionError(
                 f"operation {op_id} applied but is not safe to commit; reconciliation required")
-        self.store.commit_operation(op_id, payload)
+        try:
+            self.store.commit_operation(op_id, payload)
+        except Exception as exc:
+            # The effect and its durable snapshot exist; only the commit marker
+            # is missing, which recovery may finalize as pure bookkeeping.
+            raise RuntimeTransactionError(
+                f"operation {op_id} applied but its commit marker could not be written; "
+                "reconciliation may finalize it") from exc
         return RuntimeReport(op_id, kind, False, int(payload["revision"]), payload)
 
     # ------------------------------------------------------------------
@@ -363,8 +390,8 @@ class CycleRuntime:
         request = {"task_id": task_id.strip()}
 
         def mutate():
-            if self.state.status != CycleStatus.DELEGATING:
-                raise RuntimeError("dispatch requires DELEGATING")
+            if self.state.status not in {CycleStatus.DELEGATING, CycleStatus.EXECUTING}:
+                raise RuntimeError("dispatch requires DELEGATING (wave 1) or EXECUTING (later waves)")
             specs = {spec.task_id: spec for spec in _task_specs_from_state(self.state)}
             if task_id not in specs:
                 raise RuntimeTransactionError(f"task {task_id} is not declared in cycle state")
@@ -466,6 +493,108 @@ class CycleRuntime:
                     "revision": self.state.revision}
 
         return self._run(op_id, "start_assignment", request, mutate)
+
+    def cancel_task(self, task_id: str, *, op_id: str, reason: str = "") -> RuntimeReport:
+        """Cancel a queued task or an untouched reservation and block dependents.
+
+        A started (RUNNING) task cannot be cancelled: its external effect may
+        already exist, so it must be resolved through a result instead. An
+        untouched reservation is refunded because no work ever began.
+        """
+        if not isinstance(task_id, str) or not task_id.strip():
+            raise ValueError("task_id must be non-empty")
+        task_id = task_id.strip()
+        reason = reason.strip() if isinstance(reason, str) else ""
+        request = {"task_id": task_id, "reason": reason}
+
+        def mutate():
+            if self.state.status not in {CycleStatus.DELEGATING, CycleStatus.EXECUTING}:
+                raise RuntimeError("cancellation requires DELEGATING or EXECUTING")
+            snapshot = self.scheduler.snapshot()
+            if task_id not in snapshot:
+                raise RuntimeTransactionError(f"task {task_id} is not declared in the scheduler")
+            was_assigned = snapshot[task_id]["status"] == TaskStatus.ASSIGNED.value
+            # The scheduler is the first owner: a rejected cancellation must
+            # leave every other owner untouched.
+            self.scheduler.cancel(task_id)
+            if was_assigned and self.budget is not None:
+                self.budget.refund(steps=1, calls=1)
+            snap = self.state.snapshot()
+            records = snap.checkpoint.state.get("dispatch_assignments", [])
+            if not isinstance(records, list):
+                raise PartialEffectError(
+                    "cancellation reached the scheduler but cycle state is malformed")
+            updated, mutated = [], False
+            for entry in records:
+                if isinstance(entry, dict) and entry.get("task_id") == task_id:
+                    changed = dict(entry)
+                    changed["status"] = TaskStatus.CANCELLED.value
+                    changed["outcome"] = reason
+                    updated.append(changed)
+                    mutated = True
+                else:
+                    updated.append(entry)
+            if mutated:
+                try:
+                    self.state.update_state({"dispatch_assignments": updated},
+                                            expected_revision=snap.revision)
+                except Exception as exc:
+                    raise PartialEffectError(
+                        "scheduler cancelled the task but cycle state update failed") from exc
+            return {"task_id": task_id, "status": TaskStatus.CANCELLED.value,
+                    "was_assigned": was_assigned, "revision": self.state.revision}
+
+        return self._run(op_id, "cancel_task", request, mutate)
+
+    # ------------------------------------------------------------------
+    # Multi-wave execution
+    # ------------------------------------------------------------------
+
+    def next_wave(self) -> WaveReport:
+        """Return the next dispatchable wave; read-only and deterministic."""
+        return plan_next_wave(self.state, self.scheduler)
+
+    def dispatch_wave(self, *, op_prefix: str = "op-wave") -> WaveDispatchReport:
+        """Reserve the next ready wave, one durable operation per task.
+
+        If a reservation fails, earlier reservations in the wave are already
+        committed; the returned ``failed`` entry names the task and the wave is
+        retried by calling this method again. Nothing is ever rolled back into a
+        state the journal does not describe.
+        """
+        if not isinstance(op_prefix, str) or not op_prefix.strip():
+            raise ValueError("op_prefix must be non-empty")
+        wave = self.next_wave()
+        dispatched, failed = [], []
+        if wave.dispatchable:
+            for task_id in wave.ready_task_ids:
+                try:
+                    report = self.dispatch_task(task_id, op_id=f"{op_prefix}-{task_id}")
+                except Exception as exc:
+                    failed.append((task_id, f"{type(exc).__name__}: {exc}"))
+                    # Stop: a failed store boundary must not be followed by more
+                    # mutations in the same wave.
+                    break
+                dispatched.append((task_id, report.payload.get("assignment_id")))
+        return WaveDispatchReport(tuple(dispatched), tuple(failed), wave)
+
+    def start_wave(self, *, op_prefix: str = "op-start-wave") -> WaveStartReport:
+        """Start every reserved assignment in deterministic task order."""
+        if not isinstance(op_prefix, str) or not op_prefix.strip():
+            raise ValueError("op_prefix must be non-empty")
+        snapshot = self.scheduler.snapshot()
+        pending = sorted((task_id, record["assignment_id"])
+                         for task_id, record in snapshot.items()
+                         if record["status"] == TaskStatus.ASSIGNED.value)
+        started, failed = [], []
+        for task_id, assignment_id in pending:
+            try:
+                self.start_assignment(assignment_id, op_id=f"{op_prefix}-{assignment_id}")
+            except Exception as exc:
+                failed.append((task_id, f"{type(exc).__name__}: {exc}"))
+                break
+            started.append((task_id, assignment_id))
+        return WaveStartReport(tuple(started), tuple(failed))
 
     def ingest_result(self, result: AgentResult, *, op_id: str) -> RuntimeReport:
         if not isinstance(result, AgentResult):
@@ -595,6 +724,17 @@ class CycleRuntime:
         scheduler.restore_from_snapshot(cls.scheduler_records_from_state(state))
         return scheduler
 
+    def reconcile(self) -> ReconciliationReport:
+        """Read-only cross-check of the durable checkpoint, journal and owners.
+
+        Unlike :meth:`recover`, this compares the *live* owners against the
+        durable checkpoint and proposes bookkeeping candidates. It never commits,
+        aborts, retries or replays anything.
+        """
+        return reconcile_checkpoint(store=self.store, cycle_id=self.cycle_id,
+                                    state=self.state, scheduler=self.scheduler,
+                                    snapshot_validator=self._validate_snapshot)
+
     @staticmethod
     def _validate_snapshot(payload: dict, checkpoint: CycleCheckpoint,
                            evidence: Optional[EvidenceStore],
@@ -619,6 +759,18 @@ class CycleRuntime:
                 reasons.append(f"duplicate task specification: {task_id}")
             spec_ids.append(task_id)
             specs_by_id[task_id] = spec
+        declared = set(spec_ids)
+        for task_id, spec in specs_by_id.items():
+            dependencies = spec.get("dependencies", [])
+            if (not isinstance(dependencies, list)
+                    or any(not isinstance(dep, str) or not dep.strip() for dep in dependencies)):
+                reasons.append(f"task {task_id} has malformed dependencies")
+                continue
+            if len(set(dependencies)) != len(dependencies):
+                reasons.append(f"task {task_id} repeats a dependency")
+            missing = sorted(set(dependencies) - declared)
+            if missing:
+                reasons.append(f"task {task_id} depends on undeclared tasks: {missing}")
         dispatch = state.get("dispatch_assignments", [])
         if not isinstance(dispatch, list):
             reasons.append("dispatch_assignments is not a list")
@@ -835,8 +987,16 @@ class CycleRuntime:
             trailing = []
         if trailing:
             reasons.append("journal advanced beyond the durable checkpoint")
+        reconciliation = reconcile_checkpoint(
+            store=self.store, cycle_id=self.cycle_id,
+            state=restored_state, scheduler=restored_scheduler,
+            snapshot_validator=self._validate_snapshot)
+        for issue in reconciliation.issues:
+            if issue not in reasons:
+                reasons.append(issue)
         return RuntimeRecoveryReport(
             True, self.cycle_id, restored_state.status, revision, anchor,
             restored_state, evidence, budget,
             tuple(committed), tuple(aborted), tuple(incomplete),
-            bool(reasons), tuple(reasons), restored_scheduler)
+            bool(reasons) or reconciliation.requires_reconciliation,
+            tuple(reasons), restored_scheduler)

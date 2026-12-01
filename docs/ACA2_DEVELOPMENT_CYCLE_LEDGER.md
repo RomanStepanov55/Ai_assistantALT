@@ -276,3 +276,10 @@ This ledger records project work cycles as concise decision/outcome/change summa
 - Added backwards-compatible optional CycleKernel injection with same-state ownership validation. The flow now routes this transition through the kernel when injected; direct state transition remains for existing callers without a kernel.
 - Added regression tests for kernel route and mismatched state owner, and documented the remaining sequential mutation/journal coverage gap.
 - GitHub writes made; tests authored, not executed locally. This change does not claim atomic scheduler/state/journal coupling.
+
+
+## Cycle 2026-12-01 — incremental task-spec state preservation
+- Audit found CycleTaskFlow replaced state task_specs on each registration batch although scheduler retained earlier tasks, producing a state/scheduler mismatch.
+- TaskFlow now validates prior state record IDs and appends new serialized specs; duplicate IDs across batches are refused before scheduler mutation.
+- Added regression tests for incremental registration and duplicate-ID refusal, and documented the remaining sequential scheduler/state mutation boundary.
+- GitHub writes; tests authored but not executed locally.

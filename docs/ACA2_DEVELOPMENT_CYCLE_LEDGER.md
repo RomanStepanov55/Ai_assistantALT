@@ -215,3 +215,9 @@ This ledger records project work cycles as concise decision/outcome/change summa
 - Exposed unified cycle integrity diagnostics through CycleKernel as a read-only method.
 - Added test for clean audit and non-mutation; documentation clarifies the snapshot boundary and limitations.
 - Tests authored, not run locally; no runtime execution or transactional guarantee claimed.
+
+
+## Cycle 2026-12-01 — Recovery replay validation hardening
+- Hardened recovery input and event-envelope validation, strict sequence progression, replay allowlist, and checkpoint validation after each replay event.
+- Added audit metadata for checkpoint anchor, final replay sequence and replayed event types.
+- Replay remains candidate-only; no live mutation, external-work replay or auto-resume. Tests authored, not run locally.

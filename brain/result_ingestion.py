@@ -29,7 +29,8 @@ class IngestionReport:
 
 def ingest_agent_result(result: AgentResult, *, state: CognitiveStateManager,
                         scheduler: AgentScheduler, agents: AgentRegistry,
-                        evidence_validator: EvidenceValidator) -> IngestionReport:
+                        evidence_validator: EvidenceValidator,
+                        journal_bridge=None) -> IngestionReport:
     """Accept only a matching active assignment with a registered enabled agent."""
     if not isinstance(result, AgentResult):
         raise TypeError("result must be AgentResult")
@@ -41,6 +42,8 @@ def ingest_agent_result(result: AgentResult, *, state: CognitiveStateManager,
         raise TypeError("agents must be AgentRegistry")
     if not isinstance(evidence_validator, EvidenceValidator):
         raise TypeError("evidence_validator must be EvidenceValidator")
+    if journal_bridge is not None and not hasattr(journal_bridge, "store"):
+        raise TypeError("journal_bridge must expose a CycleJournalBridge store")
     if state.status != CycleStatus.EXECUTING:
         raise RuntimeError("result ingestion requires cycle status EXECUTING")
 

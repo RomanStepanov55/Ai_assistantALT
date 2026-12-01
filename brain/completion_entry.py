@@ -32,8 +32,22 @@ def complete_cycle(state: CognitiveStateManager, *, kernel: CycleKernel | None =
         return CompletionEntryReport(False,None,"verification criteria are not fully met")
     if not isinstance(unresolved,list) or unresolved:
         return CompletionEntryReport(False,None,"unresolved criteria remain")
-    if any(not isinstance(item,dict) or item.get("met") is not True for item in results):
-        return CompletionEntryReport(False,None,"criterion result malformed or unmet")
+    if any(not isinstance(item,str) or not item.strip() for item in unresolved):
+        return CompletionEntryReport(False,None,"unresolved criterion identifiers malformed")
+    seen=set()
+    for item in results:
+        if not isinstance(item,dict) or item.get("met") is not True:
+            return CompletionEntryReport(False,None,"criterion result malformed or unmet")
+        criterion_id=item.get("criterion_id")
+        reason=item.get("reason")
+        refs=item.get("evidence_refs")
+        if not isinstance(criterion_id,str) or not criterion_id.strip() or criterion_id in seen:
+            return CompletionEntryReport(False,None,"criterion identifier missing or duplicated")
+        seen.add(criterion_id)
+        if not isinstance(reason,str) or not reason.strip():
+            return CompletionEntryReport(False,None,"criterion rationale malformed")
+        if not isinstance(refs,list) or any(not isinstance(ref,str) or not ref.strip() for ref in refs):
+            return CompletionEntryReport(False,None,"criterion evidence references malformed")
     if kernel is not None:
         report=kernel.transition(CycleStatus.COMPLETED,reason="recorded verification criteria met",
                                 success_criteria_met=True,verification_passed=True,

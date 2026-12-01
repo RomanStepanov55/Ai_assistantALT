@@ -244,3 +244,9 @@ This ledger records project work cycles as concise decision/outcome/change summa
 - Added a read-only composition layer combining candidate checkpoint replay, cycle/result integrity, reconciliation planning and journal result-commit sequence inspection.
 - Audit failures, pending commit markers, journal sequence anomalies and interrupted execution candidates are surfaced as blockers; clear diagnostics still do not authorize resume.
 - Added focused tests and documentation; files reread from GitHub after commits. Tests not executed locally.
+
+
+## Cycle 2026-12-01 — result receipt and dispatch-status synchronization
+- Corrected a consistency gap: accepted result ingestion now updates the cycle dispatch assignment to the terminal status alongside the result receipt, avoiding stale ASSIGNED/RUNNING dispatch status after scheduler terminalization.
+- Added identity checks against the matching dispatch assignment; malformed or missing assignment records fail before mutation.
+- Compensation restores prior receipt and dispatch lists together (best effort). Updated tests to cover synchronization and compensation. Tests authored, not executed locally.

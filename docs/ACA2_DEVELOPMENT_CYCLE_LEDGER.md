@@ -370,3 +370,13 @@ This ledger records project work cycles as concise decision/outcome/change summa
 - No runtime source files changed and no tests were executed in this session. GitHub commit status returned no checks for the audited base commit; Mission 4's 670-test result remains historical agent-reported evidence.
 - C00 status: PARTIAL. Exhaustive import/caller tracing, application composition, SQLite schema/migration comparison and full recovery call-site inventory remain open. No Mission 5 mutating API is authorized before those audits.
 - Documentation commits: delegation protocol `178b1f6cc01022557c6cac2dbefa43cf90ee9408`; C00 report and correction `de00cbfa8a723fbb83a6d4824ed722bbfee73f2d`, `4e4e3f612d767da487d2d4a5ae12cc90e694ec69`.
+
+
+## C00 continuation — live application composition and persistence map
+
+- Extended the C00 report after inspecting `alontito.py`, `alontito/app.py`, `alontito/agent.py`, `alontito/brain.py`, `alontito/memory.py`, `brain/experience_memory.py`, `brain/learning_engine.py` and `alontito/model.py`.
+- Confirmed the live startup path: `alontito.py` → `alontito.app.main` → `App` constructs legacy `Memory`, `Brain`, `Agent` and MCP server. The live `Agent.answer()` uses `brain.cognition.CognitiveCore` → `ModelGateway`, and recall uses legacy Memory plus ExperienceMemory. No ACA2 `CycleRuntime`, `CognitiveStateManager`, `AgentScheduler` or `ContextEngine` is constructed in the inspected app initialization path.
+- Mapped separate persistence stores: JSON memory, JSONL journal, ExperienceMemory SQLite, LearningEngine SQLite + curated JSONL, and caller-supplied ACA2 event-store SQLite. Schema setup is distributed across constructors; no common schema-version/migration registry was identified in the inspected stores.
+- Updated `docs/ACA2_C00_SOURCE_AUDIT_WORKING_REPORT_2026-12-02.md` with the live application composition and persistence boundary map.
+- Status remains PARTIAL: full import/caller tracing and all legacy schema/data migration paths still need inspection. No runtime source was changed and no tests were run.
+- Commit: `7e2d6b61682d5e241f44748123ed18ba9f81b05a`.

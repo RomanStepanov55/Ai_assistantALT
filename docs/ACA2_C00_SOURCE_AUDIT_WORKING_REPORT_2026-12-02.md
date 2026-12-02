@@ -52,7 +52,36 @@ The audited `brain/` tree contains the following source modules:
 | Cognition, context and learning | `cognition.py`, `context_engine.py`, `learning_engine.py`, `autonomy.py`, `consolidation.py`, `experience_memory.py`, `task_planner.py`, `neuro_lab.py`, `opus_local_core.py`, `skill_synthesis.py` | Legacy cognition scaffold, context selection, learning records, autonomy and supporting tools |
 | Other | `voice_chat.py`, `__init__.py` | Voice interface and package entry |
 
-The repository also contains the live application package under `alontito/`, including `agent.py`, `brain.py`, `memory.py`, `model.py`, `selfdev.py` and the desktop/web companion code. The live agent and model gateway were inspected selectively; the full application caller graph is not yet complete.
+The repository also contains the live application package under `alontito/`, including `agent.py`, `brain.py`, `memory.py`, `model.py`, `selfdev.py` and the desktop/web companion code. The live agent, app initialization, memory, experience store and model gateway were inspected selectively; the full application caller graph is not yet complete.
+
+
+## 3A. Live application composition and persistence boundaries
+
+The inspected production entry path is:
+
+`alontito.py` → `alontito.app.main` → `App.__init__()` → `Memory`, legacy `Brain`, `Agent`, and `AlontitoMCPServer`.
+
+Within `Agent`:
+- `answer()` handles explicit skills first, otherwise calls the lazy `brain.cognition.CognitiveCore`.
+- `CognitiveCore` receives `Agent._brain_chat`, which routes to `ModelGateway.chat(role="own")`.
+- Recall uses legacy `Memory` facts and `brain.experience_memory.ExperienceMemory`.
+- `_after_answer()` stores own-model exchanges as unapproved learning examples and experience records; the learning export path is approval-gated.
+- `autonomy_tick()` lazily calls `brain.autonomy.AutonomyEngine`.
+- No ACA2 `CycleRuntime`, `CognitiveStateManager`, `AgentScheduler`, `ContextEngine`, or ACA2 recovery service is constructed by the inspected application initialization path.
+
+This confirms a key integration gap: ACA2 has its own typed cycle runtime and task pipeline, but the live app's main answer lifecycle still runs through the legacy cognitive core and legacy stores.
+
+### Current persistence stores observed
+
+| Store | Default path / mechanism | Notes |
+|---|---|---|
+| Legacy user memory | `data/alontito/memory.json` | Atomic temp-file replacement; stores facts, skills, questions and runs |
+| Legacy journal | `data/alontito/journal.jsonl` | Append-only JSONL events; no shared schema registry observed |
+| Experience memory | `data/alontito_memory.sqlite3` | Creates `visual_states` and `experiences` tables in its constructor |
+| Learning engine | `data/alontito_learning.sqlite3` plus `data/curated_training.jsonl` | Creates learning/evaluation/promotion tables in its constructor; approved examples exported to JSONL |
+| ACA2 event store | Caller-supplied SQLite path | Creates events/checkpoints/operations/runtime_checkpoints/evidence_records; adds `generation` with an in-place ALTER TABLE if missing |
+
+No single repository-wide schema-version/migration registry was identified in the inspected store implementations. The current schema evolution is distributed across store constructors and one local ALTER TABLE. This must be reconciled before the legacy and ACA2 stores are unified or migrated.
 
 ## 4. Implementation status matrix
 

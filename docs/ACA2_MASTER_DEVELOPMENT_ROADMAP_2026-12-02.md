@@ -280,3 +280,9 @@ The terminal and Pult launch paths have now both been traced. `alontito.py` star
 - Source inspection found two test methods in `tests/test_local_event_store.py` defined inside the module-level `if __name__ == "__main__":` suite, after `unittest.main()`: `test_event_cursor_global_and_cycle_scoped` and `test_event_cursor_validation`. Under pytest import they are not defined, so they cannot be collected. Direct script execution invokes unittest.main() before reaching those definitions.
 - This is a confirmed test-discovery defect, not a test failure result. The audit did not move the tests or run collection. Add a targeted collection check after moving them into the test class/top-level scope.
 - C00 report commit: 99d87bbb551f38e0e3386ce2a99c2b35845e8d21.
+
+
+### Test discovery scan completion
+
+- Scanned all 73 Python files under `tests/` for test methods defined beneath a module-level `if __name__ == "__main__":` guard. Only the two already recorded in `tests/test_local_event_store.py` were found. No other matching hidden test definitions were detected by this static pattern scan.
+- C00 report update: 8385d0340cb66f4f0217ed9a6bd385fe6ddf45f9.

@@ -343,3 +343,16 @@ The terminal and Pult launch paths have now both been traced. `alontito.py` star
 - `CycleRuntime.recover()` calls `verify_operation_journal()`, but `recovery_audit.audit_recovery_path()` composes legacy `RecoveryManager`, result-commit sequence inspection and cycle checks without calling the operation-table verifier or reading `LocalEventStore.operations()`.
 - Therefore the operator-facing audit can be ready for review without validating operation row ↔ journal marker parity. Existing audit tests use a fake store/manager and cannot cover this.
 - The unified audit must compose one authoritative operation verifier (plus evidence-journal verifier) and fail closed when unavailable. Add mismatched row/marker composition tests. No runtime changes/tests in this pass.
+
+
+### C00 additional finding — dual checkpoint readers do not verify parity
+
+- Positive finding: the current CycleRuntime._persist_snapshot() path calls save_runtime_checkpoint() with its default legacy_checkpoint=True. That store method writes evidence markers/rows, the legacy checkpoint and the checksummed runtime checkpoint inside one SQLite transaction. Operation markers/rows and evidence markers/rows are also transactionally paired; SQLite is configured with synchronous=FULL (not a proof of power-loss safety).
+- Architectural gap: CycleRuntime.recover() reads runtime_checkpoints; legacy RecoveryManager.recover() reads checkpoints. Neither cross-validates the two rows when both exist. Normal writer atomicity reduces routine divergence, but migration/manual table corruption or an explicit legacy_checkpoint=False write can leave readers with different candidate state.
+- C05 must retire the legacy path/table or define a parity verifier during migration; test divergent rows and the opt-out mode if retained. No runtime changes/tests in this pass.
+
+### C00 confirmation — legacy recovery does not replay external work
+
+- RecoveryManager replays only the explicit local-state allowlist (state_patch, steps_updated, evidence_ids_updated, budget_snapshot_updated, lifecycle_transition). Operation/evidence markers are metadata; unknown event types raise ReplayError.
+- Existing tests include rejection of execute_external and reconciliation requirement for an EXECUTING checkpoint. No agent/tool/network/external-effect invocation appears in the inspected recovery implementation.
+- This is source-level confirmation, not a repository-wide callsite closure or a test run by ChatGPT.

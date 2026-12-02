@@ -358,3 +358,9 @@ This is a static source-import inventory. It does not prove which conditional im
 - Complete remaining recovery/caller and serialization compatibility review.
 - Establish a reproducible test dependency/environment contract and run the prescribed test suite in a real environment before claiming a baseline.
 - C00 remains PARTIAL. No runtime source was changed and no tests were executed in this pass.
+
+## 3M. Test discovery defect in LocalEventStore tests
+
+`tests/test_local_event_store.py` contains `if __name__ == "__main__": unittest.main()` before two further indented methods: `test_event_cursor_global_and_cycle_scoped` and `test_event_cursor_validation`. Those method definitions are inside the `if` suite, not inside `TestLocalEventStore` at class scope. Under normal pytest import (`__name__` is the module name), the guarded suite is skipped and those two tests are never defined/discovered. Running the file directly invokes `unittest.main()` before reaching them, so they are not reliably run in that mode either. Move both methods into `TestLocalEventStore` before the main guard (or into top-level pytest functions after the class), then verify pytest collection explicitly. This is a confirmed test-discovery defect from source inspection; no test command was run and no test was changed in this audit.
+
+This finding reinforces the test-baseline limitation: authored tests are not necessarily collected merely because they exist in the file tree. C00 remains PARTIAL until collection and execution are demonstrated in a reproducible environment.

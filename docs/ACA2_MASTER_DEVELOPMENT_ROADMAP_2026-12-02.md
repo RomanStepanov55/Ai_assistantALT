@@ -258,3 +258,11 @@ The terminal and Pult launch paths have now both been traced. `alontito.py` star
 - Remaining compatibility boundary: nested checkpoint state, runtime extras, evidence metadata and general journal event payloads are dictionaries; no separate event-schema version/migration registry was found. Future payload evolution needs explicit compatibility tests and migrations.
 - Test reproducibility gap: requirements.txt and requirements-training.txt do not declare pytest, and no requirements-dev.txt or pyproject.toml/test dependency manifest exists in the branch tree, although the prescribed suite command uses pytest and tests import it.
 - No tests run and no runtime code changed. C00 remains PARTIAL pending a reproducible test dependency/environment and final recovery/data-compatibility review.
+
+
+## C00 continuation — failed result-compensation marker gap (2026-12-02)
+
+- Source trace: result_ingestion writes result_commit_aborted with compensation_succeeded=false when receipt rollback fails after scheduler.finish() fails. The outer CycleRuntime operation correctly marks needs_reconciliation and remains APPLIED.
+- Legacy RecoveryManager currently closes every result_commit_aborted envelope without validating compensation_succeeded. journal_integrity._envelope_issues and journal_commit_inspector validate marker sequencing only and do not interpret this boolean. recovery_audit defaults to the legacy RecoveryManager. This can hide the explicit failed-compensation signal in the recovery candidate even though independent state/scheduler checks may still detect divergence.
+- No failure-injection test was found for failed compensation, nor for missing/malformed compensation_succeeded. Required policy: only strict true is a confirmed compensation; false/missing/malformed must remain unresolved and block clean recovery classification.
+- Added the finding and required tests to the C00 report. Do not patch during C00; carry into C05 recovery-authority/policy audit. No runtime source changed and no tests ran. C00 remains PARTIAL.

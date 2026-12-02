@@ -266,3 +266,10 @@ The terminal and Pult launch paths have now both been traced. `alontito.py` star
 - Legacy RecoveryManager currently closes every result_commit_aborted envelope without validating compensation_succeeded. journal_integrity._envelope_issues and journal_commit_inspector validate marker sequencing only and do not interpret this boolean. recovery_audit defaults to the legacy RecoveryManager. This can hide the explicit failed-compensation signal in the recovery candidate even though independent state/scheduler checks may still detect divergence.
 - No failure-injection test was found for failed compensation, nor for missing/malformed compensation_succeeded. Required policy: only strict true is a confirmed compensation; false/missing/malformed must remain unresolved and block clean recovery classification.
 - Added the finding and required tests to the C00 report. Do not patch during C00; carry into C05 recovery-authority/policy audit. No runtime source changed and no tests ran. C00 remains PARTIAL.
+
+
+### Compensation finding — test coverage correction
+
+- The repository DOES contain `tests/test_result_ingestion_compensation.py::test_compensation_failure_is_explicit`, which injects scheduler.finish() failure plus receipt rollback failure and verifies the surviving receipt/review-required result. The gap is downstream recovery interpretation: no test passes that journal through RecoveryManager, journal_commit_inspector or recovery_audit and asserts false/missing/malformed compensation flags remain unresolved.
+- The composed recovery_audit also performs state/scheduler integrity checks; the existing failure fixture's receipt + RUNNING scheduler divergence should be caught there. Do not claim that the composed audit reports the whole case clean. The confirmed defect is narrower: RecoveryManager and the journal sequence inspector discard a safety-relevant compensation outcome when classifying the terminal abort marker.
+- C00 report was corrected to reflect this existing test. Report correction commit: 9f490c52a723befc9821fd26d2de918bd2a037bb.

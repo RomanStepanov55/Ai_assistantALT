@@ -129,10 +129,12 @@ class SkillSynthesizer:
     # ------------------------------------------------------------- synthesis
     def synthesize(self, name: str, task: str,
                    chat_fn: Optional[Callable[..., str]] = None) -> Tuple[bool, str]:
-        """Own brain drafts -> AST gate -> smoke test -> register.
+        """Refuse executable skill synthesis until genuine isolation exists.
 
-        chat_fn comes from the own brain only (same door as the runtime
-        chat); a missing brain is an honest refusal, not an empty tool.
+        The current implementation deliberately does not draft, write, load,
+        smoke-test or register generated code. AST validation alone is not a
+        sandbox. Keep this refusal until an isolated execution boundary has
+        been implemented and independently verified.
         """
         safe_name = "".join(c for c in name if c.isalnum() or c == "_").lower()
         if not safe_name:

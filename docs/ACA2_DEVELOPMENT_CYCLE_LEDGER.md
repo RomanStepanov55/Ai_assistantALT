@@ -332,3 +332,16 @@ This ledger records project work cycles as concise decision/outcome/change summa
 - Tests: 37 new (`tests/test_runtime_durability.py`, `tests/test_runtime_multiprocess.py`, two subprocess children). They cover CAS across connections and real processes, atomic bundle rollback, durable evidence and provenance, status-transition refusal, journal corruption, protocol ordering, seeded independent models, eight abrupt-death boundaries and a real OS kill mid-transaction, with a call log proving recovery repeated no external work. Full suite: 670 passed in 41.62 s (baseline 633); `hypothesis` is not installed.
 - Commits `94e5bc8`, `bcd6cfb`, `d9bc433`, `4708008`; docs commit follows. Branch `aca2-runtime` tracking `origin/brain-v2`; push/read-back result is reported in the session record, not claimed here.
 - Labels: process death is real (`os._exit`/`kill`), not a simulated exception; power loss, multi-host atomicity, disk-full and O4/O7 remain unproven or open. Full analysis and interview traceability: `docs/ACA2_DURABILITY_RECOVERY_MISSION_2026-12-02.md`.
+
+
+## Cycle 2026-12-02 — Mission 5 operator reconciliation design
+
+- Reviewed repository rules, Mission 4 report, pre-repository design history and the actual development-cycle ledger on `brain-v2`.
+- Authored and committed `docs/ACA2_MISSION_5_OPERATOR_RECONCILIATION_DESIGN_2026-12-02.md` as a design baseline, not an implementation claim.
+- Defined a conservative operator workflow: read-only inspection and preview; typed resolution proposals; generation/journal-head/issue-fingerprint/policy-version preconditions; explicit confirmation; append-only decision events; idempotency; transactional writes; stale-proposal refusal.
+- Explicitly prohibited external-work replay, arbitrary state setters, unsafe integrity overrides, and converting acknowledged uncertainty into a claim of external success.
+- Defined the source-audit-first migration plan to converge `CycleRuntime.recover()` and legacy `RecoveryManager` on one authoritative validator while preserving versioned historical data.
+- Added policy/test requirements for finding-to-resolution mappings, concurrency, crash interruption, transaction rollback, legacy compatibility, and end-to-end uncertainty handling.
+- Interview traceability uses the retained reconstructed summary only; no missing interview answers are invented or presented as verbatim.
+- GitHub commit: `4b3d62425bce680267a1a27bb6f4189a28f8dae5`; file and branch head were read back successfully.
+- Status: documentation/design only. No runtime source code changed and no tests were run for this design document. Mission 5 implementation must begin with source inventory and policy mapping.

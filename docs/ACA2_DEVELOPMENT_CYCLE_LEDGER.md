@@ -432,3 +432,15 @@ This ledger records project work cycles as concise decision/outcome/change summa
 - Updated C00 report and master roadmap. No runtime source changed; no tests executed. C00 remains PARTIAL; C05 policy audit and Mission 5 mutating reconciliation remain blocked pending C00 closure.
 - C00 report commit: 01afb6e498eab33d414bcad1c37d1e4d5f9d4ebd.
 - Roadmap commit: 02f255aab6e6247057d35579ee9445c1d9a25da8.
+
+
+## C00 continuation — dynamic loader and runtime caller verification
+
+- Completed cross-file symbol-reference scan over all 84 non-test Python files for CycleRuntime, CognitiveStateManager, AgentScheduler, ContextEngine, RecoveryManager, OpusLocalCore, NeuroLab and VoiceInterface.
+- No production caller/constructor for CycleRuntime, OpusLocalCore, NeuroLab or VoiceInterface was found outside their own source modules. ACA2 runtime remains internally composed/tested but not wired into Agent/App/Pult.
+- Inspected dynamic loaders: SkillSynthesizer and OpusLocalCore refuse generated-code creation/loading/registration; omni_link only checks package presence; desktop_pet launches its own explicit child script. Keep generated Python inert.
+- Confirmed CycleCheckpoint rejects unsupported revisions (revision 1 only); event payloads remain open dictionaries and no journal event-schema migration registry was found.
+- Corrected persistence path risk: standard .bat launchers and Pult set cwd to repository root, so relative paths are stable in supported launch paths; arbitrary direct invocation from elsewhere remains a latent risk.
+- Updated C00 report and roadmap. No runtime source changed; no tests executed. C00 remains PARTIAL.
+- C00 report commit: 6cc413781cfa27d10eeed5d80a0bd9c64080dce4.
+- Roadmap commit: f7c87f5f815e58620c2cfc82e3699a32cb376d42.

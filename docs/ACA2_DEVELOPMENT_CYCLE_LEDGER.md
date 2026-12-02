@@ -546,3 +546,14 @@ This ledger records project work cycles as concise decision/outcome/change summa
 - `CycleRuntime.recover()` invokes `verify_operation_journal()`; `recovery_audit.audit_recovery_path()` does not. It uses legacy replay, result-commit envelope inspection and cycle integrity, but never checks `LocalEventStore.operations()` against operation markers.
 - The current audit tests use fake store/manager objects and cannot prove operation-row/journal parity is checked. The unified audit must compose the single authoritative verifier and block on unavailable or inconsistent results.
 - No runtime source/tests changed; test suite not run.
+
+
+## C00 continuation — atomic writes confirmed; recovery readers remain split
+
+- CycleRuntime._persist_snapshot() uses save_runtime_checkpoint() with the default legacy write enabled. The store writes evidence markers/rows, legacy checkpoint, and runtime checkpoint in one SQLite transaction. Operation markers/rows and evidence markers/rows are similarly paired transactionally; synchronous=FULL is configured, but hardware/power-loss safety is not proven.
+- The readers still diverge: CycleRuntime.recover() loads the checksummed runtime checkpoint; legacy RecoveryManager.recover() loads the legacy checkpoint. They do not compare both records when both exist. Normal writes are atomic, so this is not a routine partial-write claim; it is a dual-authority/migration/manual-corruption parity gap. C05 must retire the legacy reader or add a temporary parity check.
+
+## C00 confirmation — external work is not replayed by legacy recovery
+
+- RecoveryManager replays only the explicit local-state allowlist. Operation and evidence markers are metadata; unknown events fail closed with ReplayError.
+- Existing tests cover rejection of execute_external and reconciliation for an EXECUTING checkpoint. Source-level confirmation only; no tests run by ChatGPT.

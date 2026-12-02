@@ -153,9 +153,9 @@ The repository also contains the live application package under `alontito/`, inc
 The tree contains dedicated tests for the core contracts and runtime, including:
 
 - `test_contracts.py`, `test_cognitive_state_manager.py`, `test_cycle_controller.py`, `test_cycle_kernel.py`
-- `test_agent_protocol.py`, `test_coordinator_registry.py`, `test_task_scheduler.py`, `test_task_orchestrator.py`, `test_dispatch_planner.py`, `test_cycle_dispatch.py`, `test_cycle_task_flow.py`, `test_cycle_waves.py` (where present)
+- `test_agent_protocol.py`, `test_coordinator_registry.py`, `test_task_scheduler.py`, `test_task_orchestrator.py`, `test_dispatch_planner.py`, `test_cycle_dispatch.py`, `test_cycle_task_flow.py`
 - `test_evidence_store.py`, `test_evidence_validator.py`, `test_result_ingestion.py`, `test_result_ingestion_compensation.py`, `test_result_ingestion_journal.py`
-- `test_local_event_store.py`, `test_journal_integrity.py`, `test_recovery_manager.py`, `test_recovery_audit.py`, `test_runtime_reconciliation.py`, `test_runtime_durability.py`, `test_runtime_multiprocess.py`, `test_runtime_faults.py`, `test_runtime_adversarial.py`, `test_runtime_model_sequences.py`, `test_runtime_recovery_stress.py`, `test_runtime_wave_faults.py`
+- `test_local_event_store.py`, `test_journal_commit_inspector.py`, `test_recovery_manager.py`, `test_recovery_audit.py`, `test_runtime_reconciliation.py`, `test_runtime_durability.py`, `test_runtime_multiprocess.py`, `test_runtime_faults.py`, `test_runtime_adversarial.py`, `test_runtime_model_sequences.py`, `test_runtime_recovery_stress.py`, `test_runtime_wave_faults.py`
 - `test_context_engine.py`, `test_autonomy.py`, `test_consolidation.py`, `test_learning_engine.py`, `test_selfdev.py`, `test_skill_synthesis.py`
 - legacy application and safety tests including `test_agent.py`, `test_model.py`, `test_no_roblox.py`, `test_alontito.py`, `test_pult.py`, `test_pet_logic.py` and voice/automation tests.
 

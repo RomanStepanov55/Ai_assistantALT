@@ -1,0 +1,202 @@
+# ACA 2.0 — Master Development Roadmap and Cycle Protocol
+
+Date: 2026-12-02
+Status: active planning baseline; implementation status is evidence-driven
+Target branch: `brain-v2`
+Repository constraints: `AGENTS.md` is authoritative
+
+## 1. Mission
+
+Build Alontito as a local-first, independently governed cognitive agent around the user's own model, not as a thin wrapper around a third-party runtime model. The architecture must support iterative understanding, retrieval, reasoning, planning, controlled delegation, execution, verification, reflection, memory, multimodal evidence and measured self-development.
+
+This roadmap is a target architecture, not a claim that every target module exists. Current source must be inspected before implementation or renaming.
+
+## 2. Hard constraints
+
+1. Work only on `brain-v2`; never modify `main` (it deploys GitHub Pages).
+2. Respect `AGENTS.md`: local-only runtime, no cloud services, no third-party runtime model, no game/Roblox code, no secrets or runtime state in git.
+3. `own` is the only runtime answering model. `teacher` is restricted to training-example generation; `offline` must remain honest when the own model is unavailable.
+4. No generated code is auto-executed. AST validation is not a sandbox; skill synthesis remains disabled until a genuine isolation boundary is designed and tested.
+5. External work is never replayed during recovery. A record of an operation is not proof of its external outcome.
+6. Evidence provenance and uncertainty must survive context compression, memory promotion, checkpoints and agent handoffs.
+7. Same-model agents are not independent evidence. Their outputs are hypotheses/reviews, not independent corroboration.
+8. Critical actions and use of private/account data or the user's identity/style in cognitive development require clear scope and explicit user permission/confirmation.
+9. Every autonomous loop has finite time, call, token/step, retry and concurrency budgets; checkpoints and cancellation are first-class.
+10. No module is considered integrated because its file exists. Integration requires explicit wiring and end-to-end tests.
+
+## 3. Development cycle protocol
+
+Every cycle MUST follow these stages:
+
+1. Baseline: record branch/head, working assumptions, existing tests and relevant file hashes.
+2. Inventory: inspect source, tests, callers, imports, persistence formats and public APIs.
+3. Problem statement: one primary problem, measurable acceptance criteria and explicit non-goals.
+4. Architecture decision: define owner, contract, inputs, outputs, state transitions, failure semantics and provenance.
+5. Compatibility review: identify legacy callers, serialization/schema impact, migration and rollback.
+6. Implementation plan: smallest safe patch sequence; avoid broad rewrites.
+7. Implementation: minimal changes; preserve backwards compatibility unless a migration is approved.
+8. Tests: unit, property/model-based, integration, regression, negative, concurrency and crash tests as appropriate.
+9. Adversarial review: malformed input, stale state, duplicate calls, partial writes, cancellation, budget exhaustion and uncertain outcomes.
+10. Verification: run tests in an actual environment where available; otherwise label them authored/unexecuted.
+11. Documentation: update module contract, architecture map, risk register and this cycle ledger.
+12. Commit/read-back: commit only to `brain-v2`; fetch changed files and branch head after writes.
+13. Gate: mark DONE only when acceptance evidence exists; otherwise BLOCKED / PARTIAL / DESIGN_ONLY.
+
+Required cycle record:
+- cycle ID/title/status/owner/date/base commit;
+- goal and non-goals;
+- source files and callers inspected;
+- modules/files changed;
+- contracts and decisions;
+- schema/API compatibility;
+- tests added and tests actually executed;
+- evidence (commit, output, read-back);
+- risks, unresolved issues and next dependency.
+
+## 4. Target module map and contracts
+
+### A. Cognitive kernel
+- TaskIngress: normalize incoming task and attach request identity.
+- IntentRouter: classify intent, risk, domain, required capabilities and effort.
+- CognitiveStateManager: authoritative typed task state with revision/CAS.
+- CycleController: own lifecycle and legal transitions.
+- CoordinatorRegistry / AgentScheduler: route and reserve bounded work; no hidden execution.
+- BudgetManager / ResourceGovernor: enforce finite budgets at the actual consumption boundary.
+- CheckpointManager / CompletionManager: durable recovery point and evidence-based completion.
+- Cancellation and timeout semantics: explicit terminal/interrupted states.
+
+### B. Understanding and context
+- Iterative understanding: initial interpretation, missing-information detection, retrieval-informed revision, final goal/constraint check.
+- Context Engine: deterministic candidate selection, provenance-preserving compression, token budget, deduplication and restoration.
+- Active Topic Memory: topic identity, relevance decay and controlled topic switch; the proposed two-unrelated-request expiry must be validated against user experience before implementation.
+- Context must distinguish user-provided facts, retrieved sources, model hypotheses and stale summaries.
+
+### C. Memory and knowledge
+- Working, episodic, semantic, procedural and self-model memory.
+- SQLite/event log as durable local source of truth; vector index is rebuildable/derived, never sole authority.
+- Knowledge Graph: entities, typed relations, provenance, confidence, temporal validity, contradiction and navigable exploration.
+- Memory write pipeline: candidate -> validation -> user permission where needed -> durable record -> indexing -> audit.
+- Consolidation may nominate merges/promotions but must not silently upgrade evidence or erase source history.
+
+### D. Evidence and reasoning
+- Claim records bind each claim to evidence references, assumptions and uncertainty.
+- Evidence lifecycle and transition rules are explicit; missing evidence is not support.
+- Reasoning produces hypotheses and alternatives with provenance and confidence; critique cannot silently overwrite a valid draft.
+- Debate is bounded and does not manufacture independence between agents sharing a model/source.
+- Four-stage verification target: schema/logic, evidence/provenance, constraints/safety, goal/completion.
+
+### E. Planning, agents and execution
+- Planning decomposes goals into a validated dependency graph with success criteria.
+- Scheduler enforces 1–5 adaptive slots only when budgets and agent limits permit.
+- AgentResult contract includes identity, task, status, claims, evidence_refs, assumptions, uncertainties, confidence and bounded artifacts.
+- Coordinators are domain routers; roles include researcher, analyst, planner, critic, evaluator, executor, teacher, reflector, memory agent and visual observer roles.
+- Execution is a separate permission-gated boundary; planning or reservation is not execution.
+- External side effects require idempotency, explicit authorization and durable receipts; recovery never repeats them.
+
+### F. Verification, learning and model
+- Completion is criteria-based and revalidates current evidence, task state and unresolved findings.
+- Reflection records concise lessons with evidence, not private chain-of-thought.
+- Learning candidates require evaluation against frozen datasets and regression suites.
+- Promotion gate requires measurable improvement, safety/regression checks and rollback.
+- ModelGateway keeps own/teacher/offline roles strictly separated and local-only.
+
+### G. Multimodal perception and autonomy
+- Perception adapters produce typed observations with source, timestamp, extraction method and uncertainty.
+- OCR/visual structure outputs are observations, not unquestionable facts.
+- Autonomous routines are scheduled, bounded, observable and cancellable.
+- Self-development proposes one measurable change at a time; no self-modification bypasses tests, permission or promotion gates.
+
+### H. Operator, privacy and safety
+- Read-only inspect/diagnose/preview before any state-changing reconciliation.
+- Typed, narrowly scoped decisions; append-only audit events; idempotency and stale-preview rejection.
+- No arbitrary SQL/state patch endpoint.
+- Private/account data and identity/style use require an explicit permission scope before being used in cognitive task/development cycles.
+- User-facing explanations distinguish completed, attempted, inferred, unverified and externally confirmed outcomes.
+
+## 5. Ordered cycle program
+
+| Cycle | Name | Exit condition |
+|---|---|---|
+| C00 | Repository baseline and source map | Verified file/caller/test map; gaps and branch baseline recorded |
+| C01 | Contracts and ownership audit | One canonical contract per shared concept; schema/version rules |
+| C02 | Kernel lifecycle integration | One authoritative state/lifecycle owner; legal transition tests |
+| C03 | Runtime durability and recovery | One recovery authority; durable state, evidence, checkpoint and journal invariants |
+| C04 | Claims and evidence binding | Every supported claim resolves to valid current evidence |
+| C05 | Operator reconciliation | Preview/confirm workflow with stale refusal and append-only decision history |
+| C06 | Context Engine integration | Context assembled within budget with provenance retained |
+| C07 | Active Topic Memory | Topic switching/expiry tested without accidental context loss |
+| C08 | Layered Memory | Memory types, lifecycle, persistence and retrieval integrated |
+| C09 | Knowledge Graph | Provenance-aware entities/edges, search and explorer contract |
+| C10 | Iterative Understanding | Understanding revisited after retrieval and before completion |
+| C11 | Reasoning Engine | Bounded hypotheses, analysis, critique and revision |
+| C12 | Planning and Scheduling | Plans map to validated DAGs and budgeted scheduling |
+| C13 | Multi-Agent Coordination | Agent/coordinator contracts integrated with evidence and scheduler |
+| C14 | Permissioned Execution | Actions separated from reasoning; explicit approval and receipts |
+| C15 | Verification and Completion | Four-stage verification and live evidence-based completion |
+| C16 | Reflection and Learning | Measured lessons; no unsupported self-improvement claims |
+| C17 | Evaluation and Promotion | Frozen benchmark, regression/safety gates and rollback |
+| C18 | Own Model Integration | Own local model connected through stable cognitive contracts |
+| C19 | Multimodal Perception | Typed observations for image/audio/file inputs with provenance |
+| C20 | Autonomy and Self-Development | Bounded routines, one-change experiments, cancellation and rollback |
+| C21 | End-to-End Hardening | Cross-module, adversarial, concurrency, crash and usability validation |
+
+Cycles may contain subcycles. Dependencies may be researched in parallel, but integration is gated by prerequisites.
+
+## 6. Current source observations (initial, not a complete audit)
+
+Read-back on `brain-v2` confirmed:
+- `brain/cognition.py`: effort routing, heuristic decomposition, plan/draft/critique flow and numeric grounding exist. This is a useful runtime scaffold, not yet proof of the full 9-stage cognitive loop.
+- `alontito/model.py`: ModelGateway separates own/teacher/offline and validates local/private endpoints. Preserve this boundary.
+- `brain/autonomy.py`: measurement and bounded self-development routines exist; actual metrics and persistence semantics require deeper audit.
+- `brain/consolidation.py`: fact deduplication, contradiction marking and decay exist; audit mutation/history behavior before integrating with a new layered memory.
+- `brain/task_planner.py`: heuristic task templates and lesson-parameter reuse exist; it is not the same as the typed DAG scheduler in ACA2 foundations.
+- `brain/skill_synthesis.py`: generated code is deliberately not loaded; synthesis currently refuses because safe isolation is not implemented. Do not remove this refusal as a shortcut.
+- ACA2 typed kernel/scheduler/runtime work is documented in the development ledger and Mission 4/5 documents. Source-level integration and current exact file paths still need a complete C00 inventory.
+- Mission 4 report states 670 tests passed in the agent's recorded run; this session did not independently execute that suite.
+
+These observations are limited to files read during this planning pass. Do not extrapolate them to unseen modules.
+
+## 7. Immediate work: C00 then C05 source audit
+
+C00 is the next active cycle. Inspect:
+- all files under `brain/` and ACA2-specific modules;
+- `tests/` corresponding to kernel, runtime, recovery, evidence, context, scheduler and agent contracts;
+- import/caller graph from `alontito.py`, application entry points and model gateway;
+- SQLite schema/version/migration paths and serialization formats;
+- `AGENTS.md`, `MODEL.md`, architecture docs and cycle ledger.
+
+Produce:
+1. exact file inventory with purpose and current status;
+2. implemented / partial / design-only / absent matrix;
+3. duplicate or competing authorities (especially lifecycle, state, recovery, memory and model access);
+4. public API and import/caller graph;
+5. test coverage matrix and unexecuted tests;
+6. data/privacy/permission boundaries;
+7. prioritized gaps and a minimal safe integration plan.
+
+Then execute C05's Mission 5 source audit: enumerate every recovery entry point and caller, compare legacy and CycleRuntime trust models, build finding-to-resolution policy matrix, and recommend one canonical recovery authority. Do not implement mutating reconciliation until this matrix and source map are reviewed.
+
+## 8. Definition of done for the whole brain
+
+The system is not considered complete until:
+- a user request can traverse understanding -> context/retrieval -> reasoning -> plan -> permissioned execution -> verification -> reflection;
+- every material claim and memory item has provenance and uncertainty;
+- state and memory survive restart with validated recovery;
+- multi-agent execution is bounded and results are schema-validated;
+- external actions cannot be replayed during recovery;
+- the user can inspect memory/knowledge graph and correct records;
+- privacy permissions, critical-action confirmations and local-only constraints are enforced;
+- self-development is measured, reversible and promotion-gated;
+- end-to-end tests cover normal, ambiguous, malformed, interrupted and adversarial flows;
+- documentation and code describe the same actual behavior.
+
+## 9. Status vocabulary
+
+- IMPLEMENTED: source exists and relevant tests have actually been executed successfully.
+- PARTIAL: some behavior exists but integration/coverage/constraints remain incomplete.
+- DESIGN_ONLY: specification exists; no implementation evidence.
+- UNVERIFIED: source or test result has not been inspected/executed.
+- BLOCKED: dependency or safety condition prevents progress.
+- DEPRECATED: replacement is integrated and migration/compatibility is complete.
+
+Never promote DESIGN_ONLY or UNVERIFIED to IMPLEMENTED based on an agent's narrative alone.

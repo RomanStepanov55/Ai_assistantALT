@@ -345,3 +345,14 @@ This ledger records project work cycles as concise decision/outcome/change summa
 - Interview traceability uses the retained reconstructed summary only; no missing interview answers are invented or presented as verbatim.
 - GitHub commit: `4b3d62425bce680267a1a27bb6f4189a28f8dae5`; file and branch head were read back successfully.
 - Status: documentation/design only. No runtime source code changed and no tests were run for this design document. Mission 5 implementation must begin with source inventory and policy mapping.
+
+
+## Cycle 2026-12-02 — master roadmap and module sequencing
+
+- Read repository `AGENTS.md`, `README.md`, Mission 4 durability report, Mission 5 design and the complete cycle ledger from `brain-v2`.
+- Inspected current source for `brain/cognition.py`, `brain/autonomy.py`, `brain/consolidation.py`, `brain/skill_synthesis.py`, `brain/task_planner.py` and `alontito/model.py`.
+- Confirmed important repository constraints: `main` deploys GitHub Pages; runtime is local-only; `own/teacher/offline` model roles are separated; generated skill code remains inert because AST validation is not a sandbox; no game layer may be reintroduced.
+- Recorded bounded source observations without extrapolating to unseen modules: cognition scaffold and heuristic decomposition exist; own-model gateway exists; autonomy/consolidation exist and need deeper integration audit; task planner is heuristic and distinct from typed DAG scheduling; skill synthesis currently refuses unsafe execution.
+- Created `docs/ACA2_MASTER_DEVELOPMENT_ROADMAP_2026-12-02.md` with the cycle protocol, target module map, dependency order C00–C21, current observations, definition of done and status vocabulary.
+- Next active cycle: C00 complete repository/source/caller/test/schema inventory, followed by C05 Mission 5 recovery-entry-point and finding-to-resolution policy audit. No mutating operator reconciliation is authorized before the audit.
+- GitHub commit: `502d1deac4af1fc6d556697a636faf50eea2a308`. This cycle is architecture/documentation plus a limited source read; no runtime source was changed and no tests were executed in this session.

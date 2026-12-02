@@ -138,6 +138,20 @@ Two concrete contradictions were verified and corrected on `brain-v2`:
 
 These are documentation-accuracy corrections only. No generated code execution, auto-registration, game functionality or runtime behavior was enabled.
 
+
+## 3E. Production entrypoint clarification
+
+The application has two inspected launch surfaces, both still outside ACA2 Runtime:
+
+1. Terminal path: `alontito.py` imports `alontito.app.main`; `App.__init__()` constructs legacy `Memory`, `Brain`, `Agent` and MCP server.
+2. Desktop/web companion path: `alontito_launcher.py` starts `pult/server.py`; the server's `AgentBinding.bind()` lazily constructs `alontito.agent.Agent`, and `AgentBinding.ask()` delegates to `Agent.answer()`.
+
+The production `Agent.answer()` path handles explicit built-in skills first, otherwise uses `Agent._cognition()` to construct the legacy `brain.cognition.CognitiveCore`, which is wired to `ModelGateway` with role `own`. On `ModelUnavailable`, it returns the explicit offline response. `Agent._after_answer()` stores own-model exchanges as unapproved learning examples and experience records.
+
+The `alontito.brain.Brain` class is a separate legacy reflection/summary helper; its own `propose()` returns `None` by design. It is not the ACA2 cognitive-state owner. The Pult background thread calls the legacy `Agent.autonomy_tick()` on its minute cadence. None of these inspected production paths constructs the ACA2 cycle kernel/runtime, typed state manager, scheduler, context engine or recovery service.
+
+This confirms the migration must be an adapter-based, staged replacement of the actual request path, not a rename or direct substitution of `alontito.brain.Brain`.
+
 ## 4. Implementation status matrix
 
 | Capability | Status | Evidence / limitation |

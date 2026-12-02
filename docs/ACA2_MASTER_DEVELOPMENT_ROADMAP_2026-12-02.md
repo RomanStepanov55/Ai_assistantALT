@@ -226,3 +226,8 @@ New source findings to carry into C01/C05:
 - `AgentDescriptor.max_concurrent_tasks` is not enforced by the inspected dispatch path; only global scheduler parallel slots are enforced.
 - Legacy JSON/JSONL, ExperienceMemory SQLite, LearningEngine SQLite and ACA2 event-store SQLite have separate schemas. No central schema migration registry or legacy-to-ACA2 migration path was identified.
 - The branch tree inspected did not contain `.github/workflows/`; no repository-owned CI test baseline was available. C00 cannot close without a reproducible test run.
+
+
+### Production entrypoint confirmation
+
+The terminal and Pult launch paths have now both been traced. `alontito.py` starts `alontito.app.App`; `alontito_launcher.py` starts `pult/server.py`, whose `AgentBinding` constructs the same legacy `alontito.agent.Agent`. The request path still uses `brain.cognition.CognitiveCore` and the own-model gateway. The separate `alontito.brain.Brain` is a legacy reflection/summary helper, not the ACA2 cognitive kernel. ACA2 integration therefore requires an explicit adapter and staged replacement of the actual Agent request path.

@@ -503,3 +503,11 @@ This ledger records project work cycles as concise decision/outcome/change summa
 - `_validate_snapshot()` can perform set membership on malformed unhashable dispatch task_id/status values before validating types. `CycleRuntime.recover()` does not catch exceptions from this validator, so malformed serialized state can escape as TypeError rather than a typed fail-closed report. Add type guards and adversarial tests.
 - C00 report commit: f4a5d254c3ca5beb329bbad7a9c9fda9d83cab7a.
 - Roadmap commit: 58921d3540ee514b56067c1895e8393c1512dac9.
+
+
+## C00 continuation — result-commit abort transition disagreement
+
+- Re-read the result ingestion and both journal inspectors. `result_commit_aborted` includes a strict boolean compensation result, but legacy `RecoveryManager` and both journal inspectors ignore it. False/missing/malformed must remain unresolved; only literal `True` permits a compensated abort to close cleanly.
+- Found inspector disagreement on retry: `journal_integrity._envelope_issues()` permits prepare → abort → prepare, while `journal_commit_inspector` rejects prepare after any terminal marker. The ingestion boundary permits retry after successful compensation because the receipt has been rolled back and the task remains active.
+- Existing ingestion tests already cover compensation success and failure. Missing coverage is downstream: inspector parity, recovery candidate classification and composed audit behavior.
+- Required C05 prerequisite: one shared result-commit transition validator and cross-layer tests. No runtime code/tests changed; no test suite executed.

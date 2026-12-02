@@ -128,6 +128,16 @@ The user-data stores are separate. No migration/import path from legacy JSON mem
 - Local execution is not yet established. Historical docs explicitly state that some foundations' tests were authored but not executed in their original environment.
 - A baseline must be run in a real Python environment with the repository's declared requirements and the repository-prescribed command `python -m pytest tests/ -x -q`. Do not infer a passing baseline from the presence of test files.
 
+
+## 3D. Documentation/source drift corrected during C00
+
+Two concrete contradictions were verified and corrected on `brain-v2`:
+
+1. `MODEL.md` stated that `roblox_watch_back` had been removed with the game layer but still listed it as an active animation. The stale animation entry was removed and the remaining numbered list was renumbered.
+2. `MODEL.md` described skill synthesis as an active AST → smoke-test → registry pipeline, while `brain/skill_synthesis.py` explicitly refuses synthesis and loading because AST is not a sandbox. The model specification now accurately states that synthesis, execution and registration are disabled until real isolation exists. The misleading `SkillSynthesizer.synthesize()` method docstring was corrected to match its actual fail-closed behavior; runtime behavior was not changed.
+
+These are documentation-accuracy corrections only. No generated code execution, auto-registration, game functionality or runtime behavior was enabled.
+
 ## 4. Implementation status matrix
 
 | Capability | Status | Evidence / limitation |

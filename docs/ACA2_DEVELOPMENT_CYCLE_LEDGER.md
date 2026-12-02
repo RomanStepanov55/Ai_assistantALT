@@ -518,3 +518,10 @@ This ledger records project work cycles as concise decision/outcome/change summa
 - Inspected `CycleRuntime._validate_snapshot()` and `brain/result_commit_inspector.py`. Both coerce receipt status using `str(value).casefold()`; missing, non-string or unknown values are treated as failure. A malformed receipt paired with scheduler `FAILED` can therefore evade these specific integrity checks.
 - Require a non-empty string from the explicit result-status vocabulary before deriving terminal outcome; malformed/unknown values must block clean recovery. Add adversarial persisted-snapshot tests for missing, null, list/dict and unknown status.
 - This is a source-level validation gap, not an observed production incident. No runtime code/tests changed; no test suite executed.
+
+
+## C00 continuation — operation request identity not bound to journal marker
+
+- `verify_operation_journal()` does not recompute the operation row's request hash from its stored kind/request, or compare the prepare marker's kind/hash with the row. It also does not verify subsequent marker kind fields against the operation row.
+- Because the operation table is separate from the event hash chain, table-only changes to request/kind/hash may evade this verifier while state and sequence columns remain aligned. This is a source-level finding, not an executed tampering reproduction.
+- Add strict request/result shape checks, hash recomputation, marker payload parity checks and table-only mutation tests. No runtime source/tests changed; test suite not run.

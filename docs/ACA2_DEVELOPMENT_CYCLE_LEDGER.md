@@ -525,3 +525,10 @@ This ledger records project work cycles as concise decision/outcome/change summa
 - `verify_operation_journal()` does not recompute the operation row's request hash from its stored kind/request, or compare the prepare marker's kind/hash with the row. It also does not verify subsequent marker kind fields against the operation row.
 - Because the operation table is separate from the event hash chain, table-only changes to request/kind/hash may evade this verifier while state and sequence columns remain aligned. This is a source-level finding, not an executed tampering reproduction.
 - Add strict request/result shape checks, hash recomputation, marker payload parity checks and table-only mutation tests. No runtime source/tests changed; test suite not run.
+
+
+## C00 continuation — legacy checkpoint payload lacks an integrity checksum
+
+- `load_checkpoint()` checks the journal hash chain and the anchor event hash, but not a checksum over the independent `checkpoints.payload` value. The event hash does not bind that payload.
+- A valid-schema payload-only database edit can reach legacy `RecoveryManager` without an integrity error. The newer runtime checkpoint has a checksum; the legacy checkpoint row does not.
+- Add a versioned payload+cycle+anchor checksum with migration, or retire the legacy replay path as part of recovery unification. Add valid-schema payload-only tampering coverage. No runtime changes/tests changed; test suite not run.

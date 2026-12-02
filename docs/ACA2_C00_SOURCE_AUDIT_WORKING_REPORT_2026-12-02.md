@@ -437,3 +437,12 @@ Existing `tests/test_local_event_store.py` tests event-chain tampering and check
 Thus, changing both an evidence row's payload and its adjacent checksum while leaving the append-only journal untouched can evade the current row-local checksum check; the journal contains the checksum history that should expose this mismatch, but no current recovery verifier binds the two. This is a source-level consistency gap, not an executed database-tampering reproduction.
 
 **Required correction:** add a read-only evidence-journal verifier that checks every evidence row's `recorded_seq` against exactly one matching `evidence_recorded` event, validates the initial checksum, then applies each `evidence_updated` marker in order (previous checksum, new checksum, status transition) and requires the final checksum/status to match the row. Fail closed on orphan, duplicate, missing, reordered or malformed markers. Add table-only payload+checksum mutation tests and missing/duplicate marker tests. No runtime source or tests changed in this audit pass.
+
+
+## 3K. Operator-facing recovery audit omits the operation-table integrity verifier
+
+`CycleRuntime.recover()` explicitly calls `verify_operation_journal(store, cycle_id=...)` before classifying operations. In contrast, `recovery_audit.audit_recovery_path()` composes the legacy `RecoveryManager`, `inspect_journal_result_commits()`, cycle integrity and reconciliation checks, but does not call `verify_operation_journal()` and does not otherwise inspect `LocalEventStore.operations()`.
+
+The operator-facing audit can therefore report `ready_for_operator_review=True` without checking whether the operation table agrees with its prepared/applied/committed/aborted journal markers. Its current tests use a `FakeStore` with no operation table API and a fake recovery manager, so they cannot detect this missing layer. This is distinct from the operation-row request-hash gap in §3H: even the existing sequence/state integrity verifier is not included in this audit composition.
+
+**Required correction:** after the C05 source/policy audit, make the unified recovery audit compose one authoritative operation-journal verifier (and the evidence-journal verifier required by §3J), convert unavailable/malformed integrity reports into blockers, and add tests with mismatched operation rows/markers proving the operator audit cannot return ready. Do not duplicate validation logic in the audit wrapper. No runtime source or tests changed in this audit pass.

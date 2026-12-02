@@ -200,3 +200,19 @@ The system is not considered complete until:
 - DEPRECATED: replacement is integrated and migration/compatibility is complete.
 
 Never promote DESIGN_ONLY or UNVERIFIED to IMPLEMENTED based on an agent's narrative alone.
+
+
+## 10. C00 audit checkpoint and specialist delegation
+
+The first source-audit pass is recorded in `docs/ACA2_C00_SOURCE_AUDIT_WORKING_REPORT_2026-12-02.md`.
+
+Status is **PARTIAL**, not DONE. It confirms the current source inventory for the ACA2 `brain/` foundation and selected tests, identifies the split recovery authorities and overlapping scheduler implementations, and records the observed implementation gaps. Exhaustive import/caller tracing, application composition, SQLite schema/migration comparison and full recovery call-site inventory remain required before C00 closes.
+
+Specialist work is governed by `docs/ACA2_AGENT_DELEGATION_PROTOCOL_2026-12-02.md`. Use Manus only for a defined rigged 3D asset, Genspark only for a defined photographic asset, Gemini for review of source supplied inline, and Grok for bounded adversarial review of a concrete diff. DeepSeek is not assigned link-dependent work. None of these tools is a prerequisite for the current Python source audit or integration work.
+
+New source findings to carry into C01/C05:
+- `TaskScheduler` and `AgentScheduler` are overlapping scheduler implementations with different contracts.
+- `AgentDescriptor.max_concurrent_tasks` is validated but not enforced by the inspected dispatch planner.
+- `CycleRuntime.recover()`, legacy `RecoveryManager.recover()` and `recovery_audit.audit_recovery_path()` remain distinct recovery/reconciliation paths.
+- A dedicated Knowledge Graph and Active Topic Memory implementation were not present in the inspected `brain/` tree.
+- The current `ContextEngine` is a deterministic selector with approximate token estimates, not the complete target context pipeline.

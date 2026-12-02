@@ -532,3 +532,10 @@ This ledger records project work cycles as concise decision/outcome/change summa
 - `load_checkpoint()` checks the journal hash chain and the anchor event hash, but not a checksum over the independent `checkpoints.payload` value. The event hash does not bind that payload.
 - A valid-schema payload-only database edit can reach legacy `RecoveryManager` without an integrity error. The newer runtime checkpoint has a checksum; the legacy checkpoint row does not.
 - Add a versioned payload+cycle+anchor checksum with migration, or retire the legacy replay path as part of recovery unification. Add valid-schema payload-only tampering coverage. No runtime changes/tests changed; test suite not run.
+
+
+## C00 continuation — durable evidence rows not bound to evidence journal
+
+- `load_evidence()` validates the row's own payload checksum but does not reconcile `recorded_seq` and final checksum/status against `evidence_recorded` and ordered `evidence_updated` markers. Legacy replay does not perform that cross-check either.
+- A table-only edit to both evidence payload and row checksum can evade the local check while the journal retains the original checksum history. This is a source-level finding, not an executed tampering reproduction.
+- Add a read-only evidence journal verifier and adversarial row/marker tests. No runtime source/tests changed; test suite not run.

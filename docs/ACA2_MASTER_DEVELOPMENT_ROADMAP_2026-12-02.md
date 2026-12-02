@@ -315,3 +315,10 @@ The terminal and Pult launch paths have now both been traced. `alontito.py` star
 - `CycleRuntime._validate_snapshot()` and `inspect_result_commit()` both convert receipt status with `str(...).casefold()`; missing, non-string and unknown values therefore become an ordinary FAILED outcome. A malformed receipt paired with scheduler FAILED may pass these checks.
 - Recovery must validate the serialized receipt status against a non-empty explicit vocabulary before deriving scheduler outcome. Add missing/null/list/dict/unknown adversarial cases. Normal AgentResult validation is not a substitute for persisted-state validation.
 - No runtime changes or tests in this pass; C00 remains PARTIAL.
+
+
+### C00 additional finding — operation row request identity is not bound to journal payload
+
+- `verify_operation_journal()` checks operation marker counts/sequences and state, but does not recompute the row's `request_hash` from `kind + request`, nor compare `operation_prepared` payload kind/hash with the row. Later markers' kind fields are not checked either.
+- The journal hash chain protects event payloads, not separate mutable SQLite operation-row fields. A changed operation request/kind can therefore evade this specific verifier if sequence/state columns remain consistent. This is a source-level gap; no tampering test was executed.
+- Required: validate stored request/result shape, recompute request hash, compare all marker identities and kinds, and add table-only mutation tests. C00 remains PARTIAL; no runtime changes/tests in this pass.

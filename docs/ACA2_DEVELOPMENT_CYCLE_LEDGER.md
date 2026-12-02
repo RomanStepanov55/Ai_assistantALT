@@ -511,3 +511,10 @@ This ledger records project work cycles as concise decision/outcome/change summa
 - Found inspector disagreement on retry: `journal_integrity._envelope_issues()` permits prepare → abort → prepare, while `journal_commit_inspector` rejects prepare after any terminal marker. The ingestion boundary permits retry after successful compensation because the receipt has been rolled back and the task remains active.
 - Existing ingestion tests already cover compensation success and failure. Missing coverage is downstream: inspector parity, recovery candidate classification and composed audit behavior.
 - Required C05 prerequisite: one shared result-commit transition validator and cross-layer tests. No runtime code/tests changed; no test suite executed.
+
+
+## C00 continuation — malformed result status accepted as FAILED
+
+- Inspected `CycleRuntime._validate_snapshot()` and `brain/result_commit_inspector.py`. Both coerce receipt status using `str(value).casefold()`; missing, non-string or unknown values are treated as failure. A malformed receipt paired with scheduler `FAILED` can therefore evade these specific integrity checks.
+- Require a non-empty string from the explicit result-status vocabulary before deriving terminal outcome; malformed/unknown values must block clean recovery. Add adversarial persisted-snapshot tests for missing, null, list/dict and unknown status.
+- This is a source-level validation gap, not an observed production incident. No runtime code/tests changed; no test suite executed.

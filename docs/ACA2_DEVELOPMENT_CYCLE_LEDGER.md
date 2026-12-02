@@ -380,3 +380,16 @@ This ledger records project work cycles as concise decision/outcome/change summa
 - Updated `docs/ACA2_C00_SOURCE_AUDIT_WORKING_REPORT_2026-12-02.md` with the live application composition and persistence boundary map.
 - Status remains PARTIAL: full import/caller tracing and all legacy schema/data migration paths still need inspection. No runtime source was changed and no tests were run.
 - Commit: `7e2d6b61682d5e241f44748123ed18ba9f81b05a`.
+
+
+## C00 continuation — scheduler, recovery callers, storage schemas and CI inventory
+
+- Re-inspected the recursive repository tree and the relevant production/test modules.
+- Confirmed the live application startup and answer path do not construct ACA2 `CycleRuntime` or either recovery service. The default `RecoveryManager` caller found in production source is `brain.recovery_audit.audit_recovery_path()`; tests directly cover both that path and `CycleRuntime.recover()`.
+- Compared `TaskScheduler` and `AgentScheduler`: they are distinct APIs with overlapping DAG/slot/budget capabilities. The newer `AgentScheduler` is used by `CycleRuntime` and `dispatch_planner`; the older `TaskScheduler` is independently tested and has no inspected compatibility/deprecation adapter.
+- Strengthened the per-agent concurrency finding: `AgentDescriptor.max_concurrent_tasks` is validated but the dispatch planner selects the first sorted candidate and the scheduler only enforces a global parallel-slot count. The current dispatch tests do not test per-agent concurrency.
+- Mapped schemas for legacy JSON memory, ACA2 event/checkpoint/operation/evidence tables, ExperienceMemory SQLite and LearningEngine SQLite. Schema evolution is distributed across store constructors; no common schema migration registry or legacy-to-ACA2 data migration path was identified in the inspected code.
+- The recursive branch tree did not expose a `.github/workflows/` directory, and the audited commit has no GitHub status checks. A reproducible test baseline remains unavailable; no tests were run in this pass.
+- Expanded `docs/ACA2_C00_SOURCE_AUDIT_WORKING_REPORT_2026-12-02.md` with exact caller evidence, scheduler comparison, per-agent concurrency gap, storage schema map, and CI limitations.
+- C00 remains PARTIAL. Complete all-Python import graph, remaining persistence/migration review and executable test baseline before closure.
+- Commit: `cbcb6dcefc228f7eebc271b582ea21fd5c876b06`.

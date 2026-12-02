@@ -417,3 +417,14 @@ This leaves a gap between "operation row has a marker at the expected sequence" 
 The runtime uses the stored `request_hash` for idempotent operation-ID reuse, so a mismatch between `request` and `request_hash` matters to the request-identity contract. This is a source-level integrity gap; no tampering scenario was executed.
 
 **Required correction:** for every operation row, strictly validate request/result JSON types, recompute the request hash from the stored kind+request, and compare the prepare marker's kind/hash and every subsequent marker's kind/op_id against the row. Validate exact marker ordering and prohibit impossible state/marker combinations. Add tests that mutate only `request`, `kind`, and `request_hash` in the operations table while leaving the journal intact; recovery must return reconciliation-required, never a clean candidate. No runtime source or tests changed in this audit pass.
+
+
+## 3I. Legacy checkpoint payload is not cryptographically bound to its journal anchor
+
+`save_checkpoint()` stores `cycle_id`, journal sequence, serialized checkpoint payload and the journal event hash at that sequence. `load_checkpoint()` verifies the event chain and checks that the stored anchor hash matches the event at the stored sequence, but it does not checksum or otherwise bind the checkpoint payload to that anchor. The event hash authenticates the journal event, not the independent `checkpoints.payload` column.
+
+Consequently, a valid-schema edit to `checkpoints.payload` that leaves `seq` and `event_hash` unchanged can be returned by `load_checkpoint()` without an integrity error. Legacy `RecoveryManager.recover()` then reconstructs its candidate from this payload. The newer `runtime_checkpoints` table does have a payload checksum, but this does not protect the separate legacy checkpoint table used by the legacy recovery path.
+
+Existing `tests/test_local_event_store.py` tests event-chain tampering and checkpoint anchor consistency, but no test mutates only `checkpoints.payload` while preserving the anchor. Existing `tests/test_recovery_manager.py` tests invalid schema, not a valid-schema payload substitution.
+
+**Required correction:** either retire the legacy checkpoint/replay path as part of the one-authority migration, or add a versioned checksum covering the complete legacy checkpoint payload plus its cycle ID and journal anchor, with explicit migration behavior for existing rows. Add a table-only valid-schema tampering test and ensure the legacy recovery candidate fails closed. Do not silently trust the event hash as a checkpoint-payload checksum. No runtime source or tests changed in this audit pass.

@@ -393,3 +393,13 @@ This ledger records project work cycles as concise decision/outcome/change summa
 - Expanded `docs/ACA2_C00_SOURCE_AUDIT_WORKING_REPORT_2026-12-02.md` with exact caller evidence, scheduler comparison, per-agent concurrency gap, storage schema map, and CI limitations.
 - C00 remains PARTIAL. Complete all-Python import graph, remaining persistence/migration review and executable test baseline before closure.
 - Commit: `cbcb6dcefc228f7eebc271b582ea21fd5c876b06`.
+
+
+## C00 continuation — documentation/source drift correction
+
+- Compared `MODEL.md` claims against the actual `brain/skill_synthesis.py` implementation.
+- Found and corrected two stale claims: the removed `roblox_watch_back` animation was still listed, and the skill-synthesis section described an active smoke-test/registration pipeline even though the implementation intentionally refuses all generated-code execution and registration.
+- Removed the stale game-animation entry, renumbered the remaining listed clips, rewrote the skill-synthesis section to document the current fail-closed behavior, and corrected the misleading `synthesize()` method docstring.
+- No runtime behavior changed; no generated code is executed or registered.
+- Updated the C00 audit report with this evidence.
+- Commits: `85e17a9d4882be4c43f26e36e8336ad3fecde517` (`MODEL.md`), `9e449274723aaf3f07228c3c01b40cd5c82b0363` (`brain/skill_synthesis.py` docstring), `c3d5e15c5b87e7927b797e953977bb38bb3296c3` (audit report).

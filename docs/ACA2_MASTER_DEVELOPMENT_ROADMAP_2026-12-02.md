@@ -216,3 +216,13 @@ New source findings to carry into C01/C05:
 - `CycleRuntime.recover()`, legacy `RecoveryManager.recover()` and `recovery_audit.audit_recovery_path()` remain distinct recovery/reconciliation paths.
 - A dedicated Knowledge Graph and Active Topic Memory implementation were not present in the inspected `brain/` tree.
 - The current `ContextEngine` is a deterministic selector with approximate token estimates, not the complete target context pipeline.
+
+
+### C00 second-pass findings (2026-12-02)
+
+- The live app startup path and answer path remain legacy; ACA2 `CycleRuntime` and recovery are not wired into the production agent request lifecycle.
+- The inspected recovery callsites are split between `CycleRuntime.recover()` (runtime/tests) and `RecoveryManager.recover()` (legacy audit/tests). The audit composition defaults to the legacy manager.
+- `TaskScheduler` and `AgentScheduler` overlap but differ in API and persistence shape. Preserve compatibility until consumers are fully traced.
+- `AgentDescriptor.max_concurrent_tasks` is not enforced by the inspected dispatch path; only global scheduler parallel slots are enforced.
+- Legacy JSON/JSONL, ExperienceMemory SQLite, LearningEngine SQLite and ACA2 event-store SQLite have separate schemas. No central schema migration registry or legacy-to-ACA2 migration path was identified.
+- The branch tree inspected did not contain `.github/workflows/`; no repository-owned CI test baseline was available. C00 cannot close without a reproducible test run.

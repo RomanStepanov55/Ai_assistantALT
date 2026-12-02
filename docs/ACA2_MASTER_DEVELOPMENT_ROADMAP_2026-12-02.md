@@ -300,3 +300,11 @@ The terminal and Pult launch paths have now both been traced. `alontito.py` star
 - `CycleCheckpoint.__post_init__()` compares `revision` to `CONTRACT_VERSION` without excluding bool. Since Python `True == 1`, a boolean schema revision is accepted as revision 1. Add strict non-bool integer validation and negative contract/recovery tests.
 - `CycleRuntime._validate_snapshot()` performs set membership on dispatch `task_id` and `status` before validating their types. Unhashable malformed values can raise `TypeError`; `CycleRuntime.recover()` does not catch exceptions from this validator, so it may escape instead of returning a typed fail-closed report. Validate fields before membership/indexing and add malformed-type recovery tests.
 - C00 report commit: f4a5d254c3ca5beb329bbad7a9c9fda9d83cab7a.
+
+
+### C00 additional recovery-contract findings — result-commit aborts
+
+- `result_commit_aborted` carries a compensation outcome. Legacy `RecoveryManager` currently closes all aborts without checking it; both journal inspectors ignore the outcome field. Strict `compensation_succeeded is True` must be required before classifying rollback as complete. False, missing, or malformed values must remain unresolved.
+- The two inspectors disagree on retry semantics: `journal_integrity._envelope_issues()` permits a new prepare after an abort, while `journal_commit_inspector` rejects any prepare after any terminal marker. The ingestion boundary permits retry after successful receipt compensation. Consolidate transition validation and add parity tests.
+- Existing ingestion tests cover both compensation success and failure; missing tests are downstream inspector/recovery/audit behavior, not the initial failure injection.
+- No runtime changes or tests in this pass. C00 remains PARTIAL.

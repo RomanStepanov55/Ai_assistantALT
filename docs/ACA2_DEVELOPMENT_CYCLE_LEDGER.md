@@ -495,3 +495,11 @@ This ledger records project work cycles as concise decision/outcome/change summa
 - Existing tests cover clean protocol cardinality and a single finalized operation only. Required regression: multiple finalization candidates; assert exactly one of each `recovery_protocol.STEPS` name and aggregate final verdict.
 - C00 report commit: bccd51cee42b8c6453cfccf5502c5021bce6bf42.
 - Roadmap commit: 0072930b3896dada1336870340c9d83c76937282.
+
+
+## C00 continuation — malformed checkpoint contract findings
+
+- `CycleCheckpoint` schema revision currently accepts boolean `True` because it compares equal to integer revision 1. Require a strict non-bool integer and add negative contract/recovery tests.
+- `_validate_snapshot()` can perform set membership on malformed unhashable dispatch task_id/status values before validating types. `CycleRuntime.recover()` does not catch exceptions from this validator, so malformed serialized state can escape as TypeError rather than a typed fail-closed report. Add type guards and adversarial tests.
+- C00 report commit: f4a5d254c3ca5beb329bbad7a9c9fda9d83cab7a.
+- Roadmap commit: 58921d3540ee514b56067c1895e8393c1512dac9.

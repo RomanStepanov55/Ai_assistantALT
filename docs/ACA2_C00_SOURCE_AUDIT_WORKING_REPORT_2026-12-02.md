@@ -83,6 +83,51 @@ This confirms a key integration gap: ACA2 has its own typed cycle runtime and ta
 
 No single repository-wide schema-version/migration registry was identified in the inspected store implementations. The current schema evolution is distributed across store constructors and one local ALTER TABLE. This must be reconciled before the legacy and ACA2 stores are unified or migrated.
 
+
+## 3B. Exact source-tree and caller evidence (second pass)
+
+The recursive tree for the audited branch snapshot contains 270 archive entries (including repository metadata and assets). The Python architecture is distributed across `brain/`, `alontito/`, the root entrypoints and `tests/`. No `.github/workflows/` directory appears in the returned tree; therefore this branch snapshot does not expose a repository-owned GitHub Actions test workflow.
+
+### Recovery caller references found in inspected source
+
+- `brain/recovery_audit.py` imports and instantiates `RecoveryManager` as its default candidate-reconstruction engine.
+- `tests/test_recovery_manager.py` tests the legacy replay API directly.
+- `tests/test_recovery_audit.py` tests the audit composition, including injection of a fake recovery manager.
+- `tests/test_cycle_runtime.py` exercises both `CycleRuntime.recover()` and `RecoveryManager.recover()` in separate scenarios.
+- The inspected live app construction and `Agent` request path do not instantiate either recovery service.
+- A complete static import graph for every Python module is still outstanding; the references above are confirmed callsites, not a proof that no other callsite exists.
+
+### Scheduler contract comparison
+
+`TaskScheduler` and `AgentScheduler` are not just two names for the same class:
+- `TaskScheduler` is constructed with an initial task collection and exposes status through its own state mapping; its assignment API selects a ready task from supplied capabilities.
+- `AgentScheduler` accepts tasks incrementally, returns explicit `Assignment` records, supports snapshots/restoration, and is embedded in `CycleRuntime`.
+- Both implement dependency-DAG checks, bounded slots, capability matching and optional budget consumption. The newer scheduler is the one used by `CycleRuntime` and `dispatch_planner`; the older scheduler is separately tested and documented.
+- No compatibility adapter or explicit deprecation marker was found in the inspected modules. Do not delete the older scheduler until its external consumers and compatibility obligations are traced.
+
+### Per-agent concurrency finding — strengthened
+
+`AgentDescriptor.max_concurrent_tasks` is validated as a positive integer. However, `plan_dispatch()` sorts eligible descriptors by `agent_id`, chooses the first candidate, and calls `AgentScheduler.assign()`. The scheduler enforces a global `max_parallel` count over active assignments, not a per-agent active-assignment count. Thus the descriptor's per-agent concurrency field is currently descriptive rather than enforced in this dispatch path. Existing `tests/test_dispatch_planner.py` do not cover per-agent concurrency limits.
+
+### Storage schema/version findings
+
+| Store | Schema/version evidence | Migration concern |
+|---|---|---|
+| `alontito/memory.py` | JSON object has `VERSION = 1`; load merges the decoded object into defaults and only backfills a small number of keys | No explicit version migration chain or strict validation of older/newer payloads was observed |
+| `brain/local_event_store.py` | Creates `events`, `checkpoints`, `operations`, `runtime_checkpoints`, `evidence_records`; adds `runtime_checkpoints.generation` with `ALTER TABLE` if missing | Schema evolution is embedded in store initialization; no central migration registry |
+| `brain/experience_memory.py` | Creates `visual_states` and `experiences`, with two indexes | No schema version table/migration registry observed |
+| `brain/learning_engine.py` | Creates `learning_examples`, `eval_runs`, `promotions`, with an approval/export index | No schema version table/migration registry observed |
+
+The user-data stores are separate. No migration/import path from legacy JSON memory or JSONL journal into ACA2 checkpoints/events was identified in the inspected code. Do not merge or rewrite these stores as part of C00.
+
+## 3C. CI and test baseline
+
+- The recursive branch tree did not return a `.github/workflows/` directory.
+- GitHub commit status for the previously audited commit returned no status checks.
+- No successful CI run is therefore available as a reproducible baseline from the inspected branch metadata.
+- Local execution is not yet established. Historical docs explicitly state that some foundations' tests were authored but not executed in their original environment.
+- A baseline must be run in a real Python environment with the repository's declared requirements and the repository-prescribed command `python -m pytest tests/ -x -q`. Do not infer a passing baseline from the presence of test files.
+
 ## 4. Implementation status matrix
 
 | Capability | Status | Evidence / limitation |
@@ -208,3 +253,7 @@ C00 remains **PARTIAL** until:
 5. the findings are reconciled with the pre-repository design history and user requirements.
 
 After that, C05 can move from design to a narrowly scoped implementation plan. No runtime source change is authorized by this report.
+
+## 9. Second-pass audit limitations
+
+The exact recursive tree and the relevant source/test files were read through the GitHub connector. A separate isolated browser environment could download the public branch archive, but its execution session did not persist across calls; no test command was run from that archive. The source report therefore remains an evidence-backed working audit, not a complete automated static-analysis report. The import graph and migration coverage must remain open until all Python source references are enumerated and validated.

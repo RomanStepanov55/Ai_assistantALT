@@ -444,3 +444,13 @@ This ledger records project work cycles as concise decision/outcome/change summa
 - Updated C00 report and roadmap. No runtime source changed; no tests executed. C00 remains PARTIAL.
 - C00 report commit: 6cc413781cfa27d10eeed5d80a0bd9c64080dce4.
 - Roadmap commit: f7c87f5f815e58620c2cfc82e3699a32cb376d42.
+
+
+## C00 continuation — checkpoint serialization and test-tooling contract
+
+- Verified strict checkpoint revision handling: CONTRACT_VERSION=1 is enforced by CycleCheckpoint construction/from_dict and used by both recovery paths. EvidenceRecord validation, durable evidence checksums and journaled status transitions are present.
+- Identified the remaining compatibility boundary: nested checkpoint state, runtime extras, evidence metadata and general event payloads remain dictionaries without a separate event-schema version/migration registry.
+- Identified a test reproducibility gap: requirements.txt and requirements-training.txt do not declare pytest, and no requirements-dev.txt or pyproject.toml/test dependency manifest exists, although the prescribed suite command uses pytest and tests import it.
+- Updated C00 report and roadmap. No runtime source changed; no tests executed. C00 remains PARTIAL pending reproducible test tooling and final recovery/data-compatibility review.
+- C00 report commit: 1fe79473f8c31d60d200b822b9a4a6d4a1dc8871.
+- Roadmap commit: d9633b12717678b9ff3733425baecb75035c3c80.

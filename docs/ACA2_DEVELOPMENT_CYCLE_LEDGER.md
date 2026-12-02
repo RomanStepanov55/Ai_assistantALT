@@ -407,3 +407,13 @@ This ledger records project work cycles as concise decision/outcome/change summa
 
 - Follow-up verification found one more stale sentence in the `MODEL.md` conclusion that still claimed active skill synthesis. Corrected it to state that executable skill synthesis remains disabled until verified isolation exists.
 - Follow-up documentation commit: `6ab311e47b5f81dc08effd81fdf49e1a80cb29eb`.
+
+
+## C00 continuation — terminal and Pult entrypoint tracing
+
+- Inspected `alontito.py`, `alontito_launcher.py`, `pult/server.py`, `alontito/mcp_server.py`, `alontito/agent.py`, and the legacy `alontito/brain.py`.
+- Confirmed two production entry surfaces: terminal `alontito.py → alontito.app.main → App`; and desktop/web `alontito_launcher.py → pult/server.py → AgentBinding → alontito.agent.Agent`.
+- Confirmed both use the legacy request path: `Agent.answer()` routes built-in skills or `brain.cognition.CognitiveCore`, which uses the own-model gateway; offline response is explicit when the own model is unavailable. Own-model conversations are recorded as unapproved learning examples and experience records.
+- Clarified that `alontito.brain.Brain` is a legacy reflection/summary helper, not the ACA2 cognitive kernel; its `propose()` deliberately returns `None`. Pult background autonomy also calls the legacy `Agent.autonomy_tick()`.
+- Updated C00 report with the two production paths and migration implications. No runtime behavior changed.
+- Commit: `f5e6905c3d2c3d23071a81984bbd8baa7b0d3bd9`.

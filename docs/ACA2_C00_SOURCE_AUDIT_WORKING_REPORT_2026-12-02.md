@@ -446,3 +446,21 @@ Thus, changing both an evidence row's payload and its adjacent checksum while le
 The operator-facing audit can therefore report `ready_for_operator_review=True` without checking whether the operation table agrees with its prepared/applied/committed/aborted journal markers. Its current tests use a `FakeStore` with no operation table API and a fake recovery manager, so they cannot detect this missing layer. This is distinct from the operation-row request-hash gap in §3H: even the existing sequence/state integrity verifier is not included in this audit composition.
 
 **Required correction:** after the C05 source/policy audit, make the unified recovery audit compose one authoritative operation-journal verifier (and the evidence-journal verifier required by §3J), convert unavailable/malformed integrity reports into blockers, and add tests with mismatched operation rows/markers proving the operator audit cannot return ready. Do not duplicate validation logic in the audit wrapper. No runtime source or tests changed in this audit pass.
+
+
+## 3L. Checkpoint writers are atomic, but the two recovery readers do not cross-validate checkpoint parity
+
+The source review confirms an important positive property: CycleRuntime._persist_snapshot() calls save_runtime_checkpoint(), whose single SQLite transaction writes evidence markers/rows, the legacy checkpoints row (default legacy_checkpoint=True), and the checksummed runtime_checkpoints row. The current CycleRuntime call does not override that default. The operation prepare/apply/commit/abort methods likewise write their event marker and operation-row transition inside one transaction; evidence record/update markers and evidence rows are also written transactionally. PRAGMA synchronous=FULL is configured, while the source explicitly disclaims proof of hardware/power-loss guarantees.
+
+However, the readers remain independent: CycleRuntime.recover() loads runtime_checkpoints, while legacy RecoveryManager.recover() loads checkpoints. Neither reader compares the two rows' checkpoint identity, payload, and journal anchor when both exist. The writer's normal transaction prevents ordinary partial-write divergence, but the separate readers can still present different candidates after table-level corruption, migration, manual repair, or a future call that opts out of the legacy row. This is an architectural parity gap that reinforces the need for one recovery authority; it is not evidence that the current atomic writer routinely produces split rows.
+
+Required C05 decision: either retire the legacy reader/table in the one-authority migration, or add an explicit compatibility/parity verifier while both formats coexist. Do not duplicate two independent recovery authorities indefinitely. Add tests for divergent legacy/runtime checkpoint rows and for the intentional legacy_checkpoint=False mode if that mode remains supported. No runtime source or tests changed in this audit pass.
+
+
+## 3M. Recovery replay allowlist is fail-closed with respect to external work
+
+The legacy RecoveryManager source confirms that only state_patch, steps_updated, evidence_ids_updated, budget_snapshot_updated, and lifecycle_transition are replayable state events. Operation-envelope and evidence markers are inspected as metadata; unknown event types raise ReplayError. No handler invokes an agent, tool, network action, or external side effect. Existing tests explicitly assert that an execute_external event is rejected and that an EXECUTING checkpoint requires reconciliation.
+
+This supports the no-external-replay invariant for the inspected legacy recovery implementation. It does not make the legacy manager the preferred long-term authority: its operation/evidence marker interpretation is still weaker than the integrity checks required by C05, and the complete repository-wide callsite inventory remains outstanding.
+
+Audit status: source-level confirmation only; no runtime behavior was changed and no tests were run by this audit pass.

@@ -487,3 +487,11 @@ This ledger records project work cycles as concise decision/outcome/change summa
 - Scanned all 73 Python files under `tests/` for test methods defined within module-level `if __name__ == "__main__":` suites. Only the two already identified in `tests/test_local_event_store.py` were found; no other matches in this specific static pattern scan.
 - C00 report update: 8385d0340cb66f4f0217ed9a6bd385fe6ddf45f9.
 - Roadmap update: ab67eeebfc3bd22423db34c6f04b2ce77c5ea661.
+
+
+## C00 continuation — recovery protocol cardinality mismatch
+
+- Recovery protocol documentation says each step name is emitted exactly once. `CycleRuntime.recover()` currently emits `decide/FINALIZED` inside the per-operation finalization loop, so multiple safe APPLIED candidates produce duplicate `decide` entries; ordering does not deduplicate them.
+- Existing tests cover clean protocol cardinality and a single finalized operation only. Required regression: multiple finalization candidates; assert exactly one of each `recovery_protocol.STEPS` name and aggregate final verdict.
+- C00 report commit: bccd51cee42b8c6453cfccf5502c5021bce6bf42.
+- Roadmap commit: 0072930b3896dada1336870340c9d83c76937282.

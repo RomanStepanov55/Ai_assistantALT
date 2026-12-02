@@ -250,3 +250,11 @@ The terminal and Pult launch paths have now both been traced. `alontito.py` star
 - CycleCheckpoint has strict revision=1 validation; RecoveryManager rejects unsupported checkpoint revisions. Nested state/event payloads remain open dictionaries and the journal event envelope has no separate event-schema migration registry.
 - Corrected the working-directory assessment: standard .bat launchers cd to the project root and alontito_launcher.py starts Pult with cwd=ROOT, so relative persistence paths are stable in supported launch paths. Arbitrary direct Python invocation from another working directory remains a latent split-store risk.
 - No runtime source changed and no tests ran. C00 remains PARTIAL; remaining work is policy/caller reconciliation, serialization evolution and reproducible test execution.
+
+
+## C00 continuation — checkpoint serialization and test-tooling contract (2026-12-02)
+
+- Verified CycleCheckpoint revision handling: CONTRACT_VERSION=1 is enforced by construction/from_dict; both recovery implementations validate checkpoints through this contract. EvidenceRecord status/timestamp validation and durable evidence checksums are also present.
+- Remaining compatibility boundary: nested checkpoint state, runtime extras, evidence metadata and general journal event payloads are dictionaries; no separate event-schema version/migration registry was found. Future payload evolution needs explicit compatibility tests and migrations.
+- Test reproducibility gap: requirements.txt and requirements-training.txt do not declare pytest, and no requirements-dev.txt or pyproject.toml/test dependency manifest exists in the branch tree, although the prescribed suite command uses pytest and tests import it.
+- No tests run and no runtime code changed. C00 remains PARTIAL pending a reproducible test dependency/environment and final recovery/data-compatibility review.

@@ -336,3 +336,10 @@ The terminal and Pult launch paths have now both been traced. `alontito.py` star
 - `load_evidence()` checks payload identity and payload-vs-row checksum only. It does not compare `recorded_seq` or the final row checksum/status with the `evidence_recorded` / `evidence_updated` event chain. Legacy replay checks marker shape/ID but does not bind markers to evidence rows either.
 - A row payload and its row checksum changed together can evade this local check while journal checksum history remains unchanged. This is a source-level gap; no tampering test was executed.
 - Add an evidence-journal verifier that validates initial record marker, ordered update checksum/status transitions, and final row state; test missing/duplicate/malformed markers and table-only row mutation. No runtime changes/tests in this pass.
+
+
+### C00 additional finding — operator-facing audit omits operation-table integrity
+
+- `CycleRuntime.recover()` calls `verify_operation_journal()`, but `recovery_audit.audit_recovery_path()` composes legacy `RecoveryManager`, result-commit sequence inspection and cycle checks without calling the operation-table verifier or reading `LocalEventStore.operations()`.
+- Therefore the operator-facing audit can be ready for review without validating operation row ↔ journal marker parity. Existing audit tests use a fake store/manager and cannot cover this.
+- The unified audit must compose one authoritative operation verifier (plus evidence-journal verifier) and fail closed when unavailable. Add mismatched row/marker composition tests. No runtime changes/tests in this pass.

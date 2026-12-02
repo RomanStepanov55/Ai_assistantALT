@@ -1,0 +1,181 @@
+# ACA 2.0 — C00 Repository and Source Audit (working report)
+
+Date: 2026-12-02  
+Status: PARTIAL — core inventory and selected integration paths inspected; exhaustive caller/import/schema audit remains open  
+Audited source snapshot: `brain-v2` at `7eda0639fb0ba847bb0befb2a7eb1b775f81dfb0`  
+Documentation branch: `brain-v2`  
+No runtime source files were changed for this report.
+
+## 1. Executive result
+
+The repository contains a substantial ACA 2.0 foundation, including typed contracts, a cognitive state owner, a guarded lifecycle controller, a DAG scheduler, agent/coordinator registries, bounded budget accounting, evidence validation, a transactional SQLite event store, a runtime recovery protocol, and read-only reconciliation utilities.
+
+The foundation is **not yet a fully integrated cognitive architecture**. The production-facing Alontito agent path still uses the legacy cognition/model/memory flow. The ACA2 runtime is a separate composition layer and has not been shown to own the live application request lifecycle. Several target capabilities remain absent or design-only.
+
+Most important findings:
+
+1. There are multiple recovery/reconciliation authorities: `CycleRuntime.recover()`, legacy `RecoveryManager.recover()`, `recovery_audit.audit_recovery_path()`, and read-only reconciliation helpers. The code and tests explicitly exercise more than one path.
+2. There are two scheduler implementations with overlapping concepts: `TaskScheduler` in `brain/task_scheduler.py` and `AgentScheduler` in `brain/task_orchestrator.py`. Their APIs and persistence shapes differ.
+3. `AgentDescriptor.max_concurrent_tasks` is validated but the inspected dispatch path does not enforce it. `plan_dispatch()` selects the lexicographically first enabled compatible agent and delegates only DAG/slot/budget checks to `AgentScheduler`.
+4. `ContextEngine` is a deterministic, approximate token-budgeted selector; it is not yet a full provenance-preserving context pipeline and is not wired into the live answer path in the inspected application files.
+5. The inspected `brain/` tree contains no dedicated Knowledge Graph implementation or Active Topic Memory implementation. These remain target requirements, not implemented modules.
+6. Budget accounting still relies on caller-reported token consumption. This is documented as O7 and remains unproven at the actual model/execution boundary.
+7. No CI status checks were returned for the audited documentation commit. No local Python test suite was executed in this session.
+
+These are source observations, not claims that the whole repository has been exhaustively audited.
+
+## 2. Repository constraints verified
+
+Read `AGENTS.md` and `MODEL.md` on `brain-v2`.
+
+- All work remains on `brain-v2`; `main` deploys GitHub Pages and must not be changed.
+- Runtime is local-only; no cloud services or third-party runtime models.
+- `own` is the answering model; `teacher` is restricted to training-example generation; `offline` must not invent a model answer.
+- No Roblox/game layer may be reintroduced. `tests/test_no_roblox.py` protects this boundary.
+- Runtime state/secrets and debug artifacts must not be committed.
+- Generated skill code must remain inert. AST validation is not a sandbox.
+- Full local test command required by repository rules: `python -m pytest tests/ -x -q`.
+
+## 3. Source inventory — ACA2 foundation
+
+The audited `brain/` tree contains the following source modules:
+
+| Area | Files | Observed responsibility |
+|---|---|---|
+| Contracts and state | `contracts.py`, `cognitive_state_manager.py`, `cycle_controller.py` | Typed records, checkpoint schema, mutable cycle state and transition guard |
+| Runtime composition | `cycle_runtime.py`, `cycle_kernel.py`, `cycle_journal_bridge.py` | Transactional cycle facade, smaller kernel seam and event-journal bridge |
+| Scheduling and routing | `task_orchestrator.py`, `task_scheduler.py`, `dispatch_planner.py`, `cycle_dispatch.py`, `cycle_waves.py`, `cycle_task_flow.py`, `coordinator_registry.py`, `agent_protocol.py` | DAG task reservation, routing, agent/coordinator descriptors and wave planning |
+| Evidence and results | `evidence_store.py`, `evidence_validator.py`, `result_ingestion.py`, `result_commit_inspector.py`, `journal_commit_inspector.py` | Evidence lifecycle, claim-reference checks, result ingestion and commit inspection |
+| Persistence and recovery | `local_event_store.py`, `journal_integrity.py`, `runtime_events.py`, `recovery_protocol.py`, `recovery_manager.py`, `runtime_reconciliation.py`, `recovery_audit.py`, `reconciliation_planner.py`, `cycle_reconciliation.py`, `cycle_consistency.py`, `cycle_integrity_audit.py` | SQLite event/checkpoint store, hash/integrity validation, recovery and read-only diagnostics |
+| Completion and verification | `completion_manager.py`, `completion_entry.py`, `verification_entry.py`, `cycle_verification.py`, `execution_barrier.py`, `reflection_entry.py` | Criteria-based completion, execution barrier, verification and reflection entry |
+| Budgets and invariants | `budget_manager.py`, `resource_governor.py`, `runtime_invariants.py` | Bounded counters, pacing and cross-owner invariants |
+| Cognition, context and learning | `cognition.py`, `context_engine.py`, `learning_engine.py`, `autonomy.py`, `consolidation.py`, `experience_memory.py`, `task_planner.py`, `neuro_lab.py`, `opus_local_core.py`, `skill_synthesis.py` | Legacy cognition scaffold, context selection, learning records, autonomy and supporting tools |
+| Other | `voice_chat.py`, `__init__.py` | Voice interface and package entry |
+
+The repository also contains the live application package under `alontito/`, including `agent.py`, `brain.py`, `memory.py`, `model.py`, `selfdev.py` and the desktop/web companion code. The live agent and model gateway were inspected selectively; the full application caller graph is not yet complete.
+
+## 4. Implementation status matrix
+
+| Capability | Status | Evidence / limitation |
+|---|---|---|
+| Typed cycle/evidence/agent contracts | PARTIAL | `contracts.py` provides typed dataclasses and version-1 checkpoint validation; integration with all legacy data formats is not established |
+| Single mutable cognitive-state owner | PARTIAL | `CognitiveStateManager` exists and uses defensive snapshots/revisions; its own module documentation says it is not wired into the legacy runtime |
+| Lifecycle transition guard | PARTIAL | `CycleController` exists; `CycleKernel` and `CycleRuntime` are separate compositions |
+| Transactional cycle runtime | IMPLEMENTED AS A FOUNDATION | `CycleRuntime` wraps owner mutations in prepare/apply/checkpoint/commit and uses generation-based checkpoint writes; application-level integration is not established |
+| Durable evidence and journal integrity | IMPLEMENTED AS A FOUNDATION | `LocalEventStore`, `EvidenceStore`, `journal_integrity.py`; Mission 4 records tests run by its author, not independently re-run here |
+| Conservative runtime recovery | IMPLEMENTED AS A FOUNDATION | `CycleRuntime.recover()` has ordered protocol and refuses untrusted durable state; still coexists with legacy recovery |
+| Operator reconciliation | DESIGN_ONLY / PARTIAL DIAGNOSTICS | Mission 5 design exists; read-only planners/audits exist; no preview/confirm mutation API exists |
+| DAG task scheduling | PARTIAL | `AgentScheduler` is bounded and deterministic; a second `TaskScheduler` exists; neither proves autonomous worker execution |
+| Multi-agent routing | PARTIAL | Registries and dispatch reservation exist; no agent execution engine is provided by the inspected modules |
+| Per-agent concurrency policy | UNVERIFIED / APPARENT GAP | `max_concurrent_tasks` exists on descriptors but is not checked in `plan_dispatch()` |
+| Claim-to-evidence validation | PARTIAL | Reference/status validation exists; it does not assess semantic truth |
+| Context selection | PARTIAL | Simple lexical ranking and approximate chars/4 token estimates; no active-topic lifecycle or complete retrieval/compression/restoration pipeline |
+| Layered memory | PARTIAL / NOT ESTABLISHED | Existing legacy memory and experience store exist; a complete working/episodic/semantic/procedural/self memory integration is not present in the inspected tree |
+| Knowledge Graph and Explorer | ABSENT IN INSPECTED TREE | No dedicated graph store/API/explorer module found in the `brain/` inventory |
+| Iterative understanding / 9-stage reasoning | PARTIAL | `cognition.py` has effort routing, decomposition, plan/draft/critique and grounding; this is not the full target pipeline |
+| Controlled learning / promotion | PARTIAL | `learning_engine.py` stores/exports approved examples and records score-based promotions; it cannot itself prove the candidate and baseline were evaluated on the same held-out suite |
+| Multimodal evidence engine | NOT ESTABLISHED | Existing voice/visual companion code is not proof of typed perception observations integrated into ACA2 |
+| Safe skill synthesis | BLOCKED BY DESIGN | `skill_synthesis.py` refuses unsafe execution; preserve this refusal until real isolation exists |
+| Own local model boundary | IMPLEMENTED IN LEGACY GATEWAY | `alontito/model.py` separates own/teacher/offline and rejects non-local own endpoints; ACA2 runtime-to-model adapter is not yet established |
+
+## 5. Recovery and reconciliation authority map
+
+### 5.1 `CycleRuntime.recover()`
+
+- Reads and verifies the global event chain and the runtime checkpoint.
+- Checks operation rows against journal markers via `verify_operation_journal()`.
+- Classifies COMMITTED / ABORTED / PREPARED / APPLIED operations.
+- Reconstructs state, scheduler, evidence and budget from the checkpoint.
+- Runs invariant and reconciliation checks.
+- May append a COMMITTED marker for an APPLIED operation only when the operation is already durably represented and no findings remain. This is bookkeeping finalization, not external-work replay.
+- Does not invoke the scheduler's workers or repeat external actions.
+
+### 5.2 Legacy `RecoveryManager.recover(store, cycle_id)`
+
+- Uses the legacy `checkpoints` table via `load_checkpoint()`, not the runtime-checkpoint API.
+- Replays an allowlist of state events after the legacy checkpoint.
+- Treats operation/result envelope events and evidence markers as markers, not state deltas.
+- Returns open-operation and reconciliation information.
+- Does not mutate stores or execute external work.
+- Remains a separate recovery implementation with different reconstruction semantics.
+
+### 5.3 `audit_recovery_path()`
+
+- Calls `RecoveryManager` by default.
+- Combines the replay candidate with cycle integrity, reconciliation planning and result-commit inspection.
+- Is read-only and refuses readiness when any audit finding exists.
+- It is not the same protocol as `CycleRuntime.recover()`.
+
+### 5.4 Read-only diagnostics
+
+- `runtime_reconciliation.reconcile()` checks runtime checkpoint, owners, evidence, budget, lifecycle, scheduler and operations.
+- `cycle_reconciliation.reconcile_cycle_snapshot()` composes cycle/scheduler consistency and a conservative plan.
+- `recovery_audit.audit_recovery_path()` is a separate aggregate diagnostic.
+- No operator preview/confirm API was found in the inspected source.
+
+### 5.5 Caller findings (partial)
+
+- `tests/test_cycle_runtime.py` directly exercises `CycleRuntime.recover()` and also calls `RecoveryManager.recover()`.
+- `tests/test_recovery_manager.py` directly exercises legacy event replay.
+- `brain/recovery_audit.py` constructs `RecoveryManager` by default.
+- The inspected `alontito/agent.py`, `alontito/brain.py` and `alontito.py` excerpts did not show a production caller of either ACA2 recovery API. This is not yet a repository-wide proof of no callers; exhaustive import/caller tracing remains open.
+
+**Conclusion:** the Mission 5 design's concern about split recovery authorities is confirmed by source. Do not implement the mutating operator API until all callers, durable formats and trust assumptions are mapped and one canonical recovery contract is selected.
+
+## 6. Concrete issues for follow-up
+
+### C01 — ownership and duplicate contract audit
+
+- Compare `TaskScheduler` and `AgentScheduler`; establish whether the former is legacy, unused, or required for compatibility.
+- Compare `CycleKernel` and `CycleRuntime` ownership boundaries; avoid allowing both to mutate the same live cycle.
+- Trace legacy `alontito.agent` cognition/memory/model path against the ACA2 typed runtime.
+- Establish one canonical contract for task, assignment, result, lifecycle, checkpoint and evidence records.
+
+### C05 — recovery unification
+
+- Map every recovery call site and the exact database tables each path reads/writes.
+- Compare legacy event replay against runtime checkpoint reconstruction, including events that can occur after each checkpoint.
+- Define one finding vocabulary and policy matrix.
+- Preserve explicit version adapters for historical records.
+- Add tests proving legacy callers delegate to or safely adapt into one canonical validator.
+- Do not add a generic state setter or arbitrary SQL repair endpoint.
+
+### Additional targeted follow-ups
+
+- Enforce or remove the currently unenforced `AgentDescriptor.max_concurrent_tasks` contract.
+- Add token accounting at the actual model/execution boundary (O7).
+- Decide whether the approximate context token estimator is acceptable for the first integration or requires a tokenizer adapter.
+- Design Active Topic Memory and Knowledge Graph as explicit modules with provenance before claiming either feature exists.
+- Validate `LearningEngine.compare_and_promote()` inputs against a recorded evaluation protocol rather than trusting free-form scores alone.
+
+## 7. Test inventory and verification status
+
+The tree contains dedicated tests for the core contracts and runtime, including:
+
+- `test_contracts.py`, `test_cognitive_state_manager.py`, `test_cycle_controller.py`, `test_cycle_kernel.py`
+- `test_agent_protocol.py`, `test_coordinator_registry.py`, `test_task_scheduler.py`, `test_task_orchestrator.py`, `test_dispatch_planner.py`, `test_cycle_dispatch.py`, `test_cycle_task_flow.py`, `test_cycle_waves.py` (where present)
+- `test_evidence_store.py`, `test_evidence_validator.py`, `test_result_ingestion.py`, `test_result_ingestion_compensation.py`, `test_result_ingestion_journal.py`
+- `test_local_event_store.py`, `test_journal_integrity.py`, `test_recovery_manager.py`, `test_recovery_audit.py`, `test_runtime_reconciliation.py`, `test_runtime_durability.py`, `test_runtime_multiprocess.py`, `test_runtime_faults.py`, `test_runtime_adversarial.py`, `test_runtime_model_sequences.py`, `test_runtime_recovery_stress.py`, `test_runtime_wave_faults.py`
+- `test_context_engine.py`, `test_autonomy.py`, `test_consolidation.py`, `test_learning_engine.py`, `test_selfdev.py`, `test_skill_synthesis.py`
+- legacy application and safety tests including `test_agent.py`, `test_model.py`, `test_no_roblox.py`, `test_alontito.py`, `test_pult.py`, `test_pet_logic.py` and voice/automation tests.
+
+The full tree inventory also contains helper subprocess files: `runtime_cas_child.py`, `runtime_crash_child.py`, and `runtime_harness.py`.
+
+Verification performed in this audit:
+- GitHub branch files were fetched and read.
+- The exact tree for the audited commit was inspected.
+- Commit status API returned no status checks for `7eda0639...`.
+- No Python interpreter or local checkout was used; no tests were executed in this session.
+
+The Mission 4 document records 670 passing tests from its own worktree run. That result is historical agent-reported evidence and has not been independently re-run in this audit.
+
+## 8. Next gate
+
+C00 remains **PARTIAL** until:
+1. the full `brain/` and `tests/` inventory is cross-referenced to all imports/callers;
+2. application entrypoints and runtime composition are mapped end-to-end;
+3. SQLite schemas, migrations and legacy serialization formats are compared;
+4. every recovery path and its callers are accounted for;
+5. the findings are reconciled with the pre-repository design history and user requirements.
+
+After that, C05 can move from design to a narrowly scoped implementation plan. No runtime source change is authorized by this report.

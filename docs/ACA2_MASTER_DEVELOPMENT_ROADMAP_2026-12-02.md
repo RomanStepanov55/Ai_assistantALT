@@ -293,3 +293,10 @@ The terminal and Pult launch paths have now both been traced. `alontito.py` star
 - `recovery_protocol.STEPS` and its module contract require exactly one occurrence of each named step. `CycleRuntime.recover()` currently appends a `decide/FINALIZED` step inside the loop over every safe APPLIED finalization candidate. Multiple candidates therefore yield duplicate `decide` entries; `ordered()` sorts but does not deduplicate.
 - Existing tests cover the exact step list for a clean cycle and one finalized operation, but not multiple finalization candidates. Required fix/test: aggregate finalized operation IDs and emit one terminal decision step reflecting the aggregate result; test at least two candidates and assert every protocol step appears exactly once.
 - C00 report commit: bccd51cee42b8c6453cfccf5502c5021bce6bf42.
+
+
+## C00 continuation — malformed checkpoint contract findings
+
+- `CycleCheckpoint.__post_init__()` compares `revision` to `CONTRACT_VERSION` without excluding bool. Since Python `True == 1`, a boolean schema revision is accepted as revision 1. Add strict non-bool integer validation and negative contract/recovery tests.
+- `CycleRuntime._validate_snapshot()` performs set membership on dispatch `task_id` and `status` before validating their types. Unhashable malformed values can raise `TypeError`; `CycleRuntime.recover()` does not catch exceptions from this validator, so it may escape instead of returning a typed fail-closed report. Validate fields before membership/indexing and add malformed-type recovery tests.
+- C00 report commit: f4a5d254c3ca5beb329bbad7a9c9fda9d83cab7a.

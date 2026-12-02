@@ -231,3 +231,12 @@ New source findings to carry into C01/C05:
 ### Production entrypoint confirmation
 
 The terminal and Pult launch paths have now both been traced. `alontito.py` starts `alontito.app.App`; `alontito_launcher.py` starts `pult/server.py`, whose `AgentBinding` constructs the same legacy `alontito.agent.Agent`. The request path still uses `brain.cognition.CognitiveCore` and the own-model gateway. The separate `alontito.brain.Brain` is a legacy reflection/summary helper, not the ACA2 cognitive kernel. ACA2 integration therefore requires an explicit adapter and staged replacement of the actual Agent request path.
+
+
+## C00 continuation — first-pass import graph and persistence reliability review (2026-12-02)
+
+- Counted the recursive Python tree at branch head 3391b41ef8fbd54214b85efe05be403ba108e052: 157 Python files total, comprising 84 non-test source files and 73 test/support files.
+- Completed a first-pass static import extraction across all 84 non-test Python files, including terminal/Pult, brain, model, evaluation, training and tool entrypoints. This is not runtime proof: conditional imports, dynamic loaders and attribute-level callers remain to be traced.
+- Confirmed cross-layer dependencies brain.autonomy → alontito.selfdev and brain.consolidation → alontito.memory, while legacy alontito.agent also imports brain cognition/autonomy/learning/experience modules. Do not treat brain/ as a cleanly isolated replacement boundary.
+- Identified three additional persistence risks for follow-up: legacy JSON VERSION=1 is not enforced by the loader; ExperienceMemory/LearningEngine default paths are relative to process working directory; approved JSONL export and SQLite exported-flag update are not one atomic transaction and may duplicate on a crash between the two writes. These are source-level findings, not reproduced runtime failures.
+- No code or tests changed/run. C00 remains PARTIAL. Next: finish dynamic/caller tracing, validate serialization/version compatibility, inspect launch working directories and obtain an actual Python test environment. C05 and Mission 5 mutation remain blocked until C00 closes.

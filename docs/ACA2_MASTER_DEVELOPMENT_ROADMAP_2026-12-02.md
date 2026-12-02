@@ -329,3 +329,10 @@ The terminal and Pult launch paths have now both been traced. `alontito.py` star
 - `load_checkpoint()` verifies the journal chain and that the stored anchor hash matches the event at `seq`, but it does not checksum `checkpoints.payload`. The event hash authenticates the journal event, not the separate checkpoint payload column.
 - A valid-schema table-only payload change can therefore be returned to legacy `RecoveryManager` without an integrity error. The newer `runtime_checkpoints` path has a payload checksum, but does not protect the legacy table.
 - Existing tests cover event tampering/anchor checks and invalid checkpoint schema, not valid-schema payload-only substitution. Add a versioned payload checksum or retire legacy replay during recovery unification; include a fail-closed tampering test. No runtime changes/tests in this pass.
+
+
+### C00 additional finding — durable evidence rows are not bound to journal history
+
+- `load_evidence()` checks payload identity and payload-vs-row checksum only. It does not compare `recorded_seq` or the final row checksum/status with the `evidence_recorded` / `evidence_updated` event chain. Legacy replay checks marker shape/ID but does not bind markers to evidence rows either.
+- A row payload and its row checksum changed together can evade this local check while journal checksum history remains unchanged. This is a source-level gap; no tampering test was executed.
+- Add an evidence-journal verifier that validates initial record marker, ordered update checksum/status transitions, and final row state; test missing/duplicate/malformed markers and table-only row mutation. No runtime changes/tests in this pass.

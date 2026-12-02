@@ -464,3 +464,11 @@ This ledger records project work cycles as concise decision/outcome/change summa
 - Finding added to C00 report and roadmap. No runtime source changed; no tests run. C00 remains PARTIAL; carry this into C05 recovery policy before implementation.
 - C00 report commit: 9b89b1aacd72680ddef6a66002f5fcdb4d8bc1be.
 - Roadmap commit: 81c10c1fc7e0f7730392f9e4fa25c1bbbe553e05.
+
+
+## C00 correction — existing compensation failure fixture
+
+- Full recovery-test inventory found `tests/test_result_ingestion_compensation.py::test_compensation_failure_is_explicit`; it already injects scheduler.finish() and receipt rollback failure and verifies the explicit review-required outcome. Earlier wording that no such ingestion-boundary test existed was corrected in the C00 report.
+- Missing coverage is downstream: RecoveryManager, journal_commit_inspector and recovery_audit are not tested with false/missing/malformed compensation outcome flags. The composed recovery_audit also checks state/scheduler consistency and should detect the existing fixture's receipt/RUNNING mismatch; do not claim the entire audit would be clean. The narrower defect is that the recovery candidate and journal-sequence inspector discard the explicit compensation result.
+- C00 report correction commit: 9f490c52a723befc9821fd26d2de918bd2a037bb.
+- Roadmap correction commit: 8192eb525cb3e109f588527efc9546670f1b57ba.

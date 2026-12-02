@@ -332,3 +332,29 @@ This is a static source-import inventory. It does not prove which conditional im
 - The nested checkpoint state, runtime extras, evidence metadata and general event payload remain dictionaries with module-specific validation. The journal event envelope has no explicit schema-version field or versioned migration registry. Adding/removing fields in these payloads therefore requires deliberate compatibility tests and migration policy before deployment.
 - Test tooling remains under-specified: requirements.txt lists runtime dependencies and requirements-training.txt lists optional training dependencies, but neither declares pytest and no requirements-dev.txt/pyproject.toml/test dependency manifest was found in the tree. The repository's prescribed command uses pytest, and tests import pytest. This is a reproducibility gap, not evidence that tests fail.
 - No tests were run. C00 remains PARTIAL until the test environment/dependency contract is reproducible and the remaining recovery/persistence compatibility checks are closed or explicitly deferred.
+
+## 3K. Result-ingestion compensation marker is not interpreted conservatively by legacy recovery
+
+### Source trace
+
+- `brain/result_ingestion.py` writes `result_commit_prepared` before changing the cycle receipt and scheduler.
+- If scheduler completion fails, the code attempts to restore the prior cycle receipt/dispatch state. It then writes `result_commit_aborted` with `compensation_succeeded` derived from whether that rollback succeeded.
+- When rollback fails, the marker explicitly carries `compensation_succeeded=False`, and the returned reason says integrity review is required. `CycleRuntime.ingest_result()` propagates that into its operation result's `needs_reconciliation` flag; its `commit_if` gate leaves the outer operation APPLIED rather than COMMITTED.
+- However, `RecoveryManager.recover()` currently handles every `result_commit_aborted` identically: it removes the task from `open_operations` without inspecting `compensation_succeeded`. The old recovery candidate can therefore report no open result-commit operation even when the receipt rollback explicitly failed.
+- `journal_integrity._envelope_issues()` and `journal_commit_inspector.inspect_journal_result_commits()` validate prepare/terminal marker sequencing, but do not validate the compensation outcome. They can classify a failed-compensation abort marker as a syntactically closed sequence.
+- `recovery_audit.audit_recovery_path()` constructs `RecoveryManager()` by default. Its state/scheduler integrity checks often catch the remaining divergence, but the recovery candidate and commit-sequence audit themselves discard the explicit failure signal. A future caller must not interpret a closed marker sequence as proof that compensation succeeded.
+
+### Test coverage gap and required disposition
+
+- `tests/test_result_ingestion.py` covers ordinary accepted/rejected ingestion and duplicate results, but no failure injection for scheduler.finish() plus failed receipt compensation and a `compensation_succeeded=False` marker was found.
+- `tests/test_recovery_manager.py` covers a generic open operation and ordinary envelope handling, but does not assert failed-compensation handling.
+- `tests/test_runtime_durability.py` covers retry after an abort whose compensation is explicitly successful; it does not cover the false case.
+- Required fail-closed behavior: `compensation_succeeded` must be a strict boolean for `result_commit_aborted`; false, missing or malformed values must remain an unresolved reconciliation finding in every recovery/audit path. Do not remove the prepare from the unresolved set as if compensation were confirmed. Add tests for false/missing/malformed values, including an otherwise structurally matching state/scheduler snapshot.
+- This is a confirmed source-level policy defect in the legacy recovery interpretation, not a reproduced end-to-end exploit or proof that CycleRuntime bypasses its guards. Do not patch during C00; carry it into the C05 recovery-authority/policy audit and require regression tests before unifying recovery.
+
+## 3L. Revised C00 closure checklist
+
+- Add explicit failed-compensation semantics and adversarial tests to the C05 recovery-policy audit; keep legacy recovery audit from declaring a clean result solely from a terminal abort marker.
+- Complete remaining recovery/caller and serialization compatibility review.
+- Establish a reproducible test dependency/environment contract and run the prescribed test suite in a real environment before claiming a baseline.
+- C00 remains PARTIAL. No runtime source was changed and no tests were executed in this pass.

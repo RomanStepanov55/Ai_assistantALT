@@ -394,3 +394,15 @@ A focused read of `brain/result_ingestion.py`, `brain/recovery_manager.py`, `bra
 Existing `tests/test_journal_commit_inspector.py` covers pending, one committed terminal, and terminal-without-prepare only; it does not cover abort/retry or compensation flag semantics. Existing `tests/test_result_ingestion_compensation.py` does cover both successful and failed receipt compensation at the ingestion boundary. Downstream tests are missing.
 
 **Required contract before C05 implementation:** define one shared result-commit transition validator and use it in both inspectors and recovery classification. It must (a) permit retry only after an abort with `compensation_succeeded is True` exactly, (b) keep false/missing/malformed compensation unresolved and blocking clean classification, (c) reject retry after commit, and (d) preserve the distinction between bookkeeping completion and external execution truth. Add cross-inspector parity tests and recovery-audit composition tests. No runtime source or tests were changed in this audit pass.
+
+
+## 3G. Malformed result status is coerced into a valid failure outcome
+
+Two independent read-only integrity paths use the same permissive conversion:
+
+- `CycleRuntime._validate_snapshot()` computes receipt success as `str(receipt.get("status", "")).casefold() in {"ok", "success", "completed"}`.
+- `inspect_result_commit()` in `brain/result_commit_inspector.py` uses the same conversion.
+
+A missing, non-string, or unknown receipt status is therefore treated as an ordinary failure. If the scheduler snapshot says `FAILED`, both checks can accept the pair instead of reporting malformed result data. This weakens the fail-closed boundary for malformed durable snapshots. Normal `AgentResult` construction rejects empty status, but recovery must still validate serialized/corrupted/migrated records independently.
+
+**Required correction:** require a non-empty string status from the explicit accepted result-status vocabulary before deriving SUCCEEDED/FAILED; otherwise emit a typed malformed/unknown-status finding and block clean recovery. Add adversarial tests for missing, null, list/dict, and unknown status values paired with a FAILED scheduler record. No runtime source or tests changed in this audit pass.

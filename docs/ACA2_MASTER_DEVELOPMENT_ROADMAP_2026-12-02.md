@@ -240,3 +240,13 @@ The terminal and Pult launch paths have now both been traced. `alontito.py` star
 - Confirmed cross-layer dependencies brain.autonomy → alontito.selfdev and brain.consolidation → alontito.memory, while legacy alontito.agent also imports brain cognition/autonomy/learning/experience modules. Do not treat brain/ as a cleanly isolated replacement boundary.
 - Identified three additional persistence risks for follow-up: legacy JSON VERSION=1 is not enforced by the loader; ExperienceMemory/LearningEngine default paths are relative to process working directory; approved JSONL export and SQLite exported-flag update are not one atomic transaction and may duplicate on a crash between the two writes. These are source-level findings, not reproduced runtime failures.
 - No code or tests changed/run. C00 remains PARTIAL. Next: finish dynamic/caller tracing, validate serialization/version compatibility, inspect launch working directories and obtain an actual Python test environment. C05 and Mission 5 mutation remain blocked until C00 closes.
+
+
+## C00 continuation — dynamic loader and runtime caller verification (2026-12-02)
+
+- Inspected all non-test Python source files for references to CycleRuntime, CognitiveStateManager, AgentScheduler, ContextEngine, RecoveryManager, OpusLocalCore, NeuroLab and VoiceInterface, then inspected the dynamic-loading sites.
+- No production caller/constructor for CycleRuntime, OpusLocalCore, NeuroLab or VoiceInterface was found outside their own source modules. CycleRuntime is internally composed and tested, but remains unwired from the inspected Agent/App/Pult request path.
+- Confirmed generated Python loaders remain fail-closed: SkillSynthesizer and OpusLocalCore refuse creation/loading/registration; omni_link only checks optional package availability; desktop_pet launches its own explicit child script, not generated tools.
+- CycleCheckpoint has strict revision=1 validation; RecoveryManager rejects unsupported checkpoint revisions. Nested state/event payloads remain open dictionaries and the journal event envelope has no separate event-schema migration registry.
+- Corrected the working-directory assessment: standard .bat launchers cd to the project root and alontito_launcher.py starts Pult with cwd=ROOT, so relative persistence paths are stable in supported launch paths. Arbitrary direct Python invocation from another working directory remains a latent split-store risk.
+- No runtime source changed and no tests ran. C00 remains PARTIAL; remaining work is policy/caller reconciliation, serialization evolution and reproducible test execution.

@@ -322,3 +322,10 @@ The terminal and Pult launch paths have now both been traced. `alontito.py` star
 - `verify_operation_journal()` checks operation marker counts/sequences and state, but does not recompute the row's `request_hash` from `kind + request`, nor compare `operation_prepared` payload kind/hash with the row. Later markers' kind fields are not checked either.
 - The journal hash chain protects event payloads, not separate mutable SQLite operation-row fields. A changed operation request/kind can therefore evade this specific verifier if sequence/state columns remain consistent. This is a source-level gap; no tampering test was executed.
 - Required: validate stored request/result shape, recompute request hash, compare all marker identities and kinds, and add table-only mutation tests. C00 remains PARTIAL; no runtime changes/tests in this pass.
+
+
+### C00 additional finding — legacy checkpoint payload is not bound to journal anchor
+
+- `load_checkpoint()` verifies the journal chain and that the stored anchor hash matches the event at `seq`, but it does not checksum `checkpoints.payload`. The event hash authenticates the journal event, not the separate checkpoint payload column.
+- A valid-schema table-only payload change can therefore be returned to legacy `RecoveryManager` without an integrity error. The newer `runtime_checkpoints` path has a payload checksum, but does not protect the legacy table.
+- Existing tests cover event tampering/anchor checks and invalid checkpoint schema, not valid-schema payload-only substitution. Add a versioned payload checksum or retire legacy replay during recovery unification; include a fail-closed tampering test. No runtime changes/tests in this pass.

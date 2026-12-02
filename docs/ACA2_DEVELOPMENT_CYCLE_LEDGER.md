@@ -472,3 +472,11 @@ This ledger records project work cycles as concise decision/outcome/change summa
 - Missing coverage is downstream: RecoveryManager, journal_commit_inspector and recovery_audit are not tested with false/missing/malformed compensation outcome flags. The composed recovery_audit also checks state/scheduler consistency and should detect the existing fixture's receipt/RUNNING mismatch; do not claim the entire audit would be clean. The narrower defect is that the recovery candidate and journal-sequence inspector discard the explicit compensation result.
 - C00 report correction commit: 9f490c52a723befc9821fd26d2de918bd2a037bb.
 - Roadmap correction commit: 8192eb525cb3e109f588527efc9546670f1b57ba.
+
+
+## C00 continuation — test discovery defect
+
+- Found two methods in `tests/test_local_event_store.py` (`test_event_cursor_global_and_cycle_scoped`, `test_event_cursor_validation`) defined inside the module-level `if __name__ == "__main__":` suite after `unittest.main()`. They are not defined during pytest module import and therefore are not collected; direct execution invokes unittest.main() before reaching them.
+- Confirmed by source structure only; no tests or test code changed and no collection command was run. Require a targeted pytest collection check after moving them to class/top-level scope.
+- C00 report commit: 99d87bbb551f38e0e3386ce2a99c2b35845e8d21.
+- Roadmap commit: 4f38afa90af90862b2a5afd4a42cd5fead7699e8.

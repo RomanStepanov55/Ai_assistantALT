@@ -308,3 +308,10 @@ The terminal and Pult launch paths have now both been traced. `alontito.py` star
 - The two inspectors disagree on retry semantics: `journal_integrity._envelope_issues()` permits a new prepare after an abort, while `journal_commit_inspector` rejects any prepare after any terminal marker. The ingestion boundary permits retry after successful receipt compensation. Consolidate transition validation and add parity tests.
 - Existing ingestion tests cover both compensation success and failure; missing tests are downstream inspector/recovery/audit behavior, not the initial failure injection.
 - No runtime changes or tests in this pass. C00 remains PARTIAL.
+
+
+### C00 additional finding — malformed result status coerced to FAILED
+
+- `CycleRuntime._validate_snapshot()` and `inspect_result_commit()` both convert receipt status with `str(...).casefold()`; missing, non-string and unknown values therefore become an ordinary FAILED outcome. A malformed receipt paired with scheduler FAILED may pass these checks.
+- Recovery must validate the serialized receipt status against a non-empty explicit vocabulary before deriving scheduler outcome. Add missing/null/list/dict/unknown adversarial cases. Normal AgentResult validation is not a substitute for persisted-state validation.
+- No runtime changes or tests in this pass; C00 remains PARTIAL.

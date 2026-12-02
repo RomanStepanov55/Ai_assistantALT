@@ -406,3 +406,14 @@ Two independent read-only integrity paths use the same permissive conversion:
 A missing, non-string, or unknown receipt status is therefore treated as an ordinary failure. If the scheduler snapshot says `FAILED`, both checks can accept the pair instead of reporting malformed result data. This weakens the fail-closed boundary for malformed durable snapshots. Normal `AgentResult` construction rejects empty status, but recovery must still validate serialized/corrupted/migrated records independently.
 
 **Required correction:** require a non-empty string status from the explicit accepted result-status vocabulary before deriving SUCCEEDED/FAILED; otherwise emit a typed malformed/unknown-status finding and block clean recovery. Add adversarial tests for missing, null, list/dict, and unknown status values paired with a FAILED scheduler record. No runtime source or tests changed in this audit pass.
+
+
+## 3H. Operation request identity is not cross-checked against the journal
+
+The live `CycleRuntime.recover()` calls `verify_operation_journal()`, but the verifier currently checks marker counts, marker sequence positions, row state and a few sequence-order constraints. It does **not** recompute `LocalEventStore.request_hash(op["kind"], op["request"])` and compare it with the row's stored `request_hash`; nor does it compare the `kind` and `request_hash` fields in the `operation_prepared` journal payload with the operation row. Later applied/committed/aborted marker payloads are also not checked against the row's operation kind.
+
+This leaves a gap between "operation row has a marker at the expected sequence" and "operation row still represents the exact request whose intent was journaled." For example, a modified `operations.request` or `operations.kind` value can remain unreported if the state/sequence columns and journal markers are left intact. The journal's hash chain protects the event payload, but the operation table fields are separate SQLite rows and are not themselves included in that chain.
+
+The runtime uses the stored `request_hash` for idempotent operation-ID reuse, so a mismatch between `request` and `request_hash` matters to the request-identity contract. This is a source-level integrity gap; no tampering scenario was executed.
+
+**Required correction:** for every operation row, strictly validate request/result JSON types, recompute the request hash from the stored kind+request, and compare the prepare marker's kind/hash and every subsequent marker's kind/op_id against the row. Validate exact marker ordering and prohibit impossible state/marker combinations. Add tests that mutate only `request`, `kind`, and `request_hash` in the operations table while leaving the journal intact; recovery must return reconciliation-required, never a clean candidate. No runtime source or tests changed in this audit pass.

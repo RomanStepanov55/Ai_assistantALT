@@ -403,3 +403,7 @@ This ledger records project work cycles as concise decision/outcome/change summa
 - No runtime behavior changed; no generated code is executed or registered.
 - Updated the C00 audit report with this evidence.
 - Commits: `85e17a9d4882be4c43f26e36e8336ad3fecde517` (`MODEL.md`), `9e449274723aaf3f07228c3c01b40cd5c82b0363` (`brain/skill_synthesis.py` docstring), `c3d5e15c5b87e7927b797e953977bb38bb3296c3` (audit report).
+
+
+- Follow-up verification found one more stale sentence in the `MODEL.md` conclusion that still claimed active skill synthesis. Corrected it to state that executable skill synthesis remains disabled until verified isolation exists.
+- Follow-up documentation commit: `6ab311e47b5f81dc08effd81fdf49e1a80cb29eb`.

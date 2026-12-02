@@ -454,3 +454,13 @@ This ledger records project work cycles as concise decision/outcome/change summa
 - Updated C00 report and roadmap. No runtime source changed; no tests executed. C00 remains PARTIAL pending reproducible test tooling and final recovery/data-compatibility review.
 - C00 report commit: 1fe79473f8c31d60d200b822b9a4a6d4a1dc8871.
 - Roadmap commit: d9633b12717678b9ff3733425baecb75035c3c80.
+
+
+## C00 continuation — failed result-compensation marker gap
+
+- Traced result ingestion: `result_commit_aborted` includes `compensation_succeeded=False` when rollback of the cycle receipt fails after scheduler.finish() fails. The outer CycleRuntime operation preserves `needs_reconciliation` and remains APPLIED.
+- Legacy RecoveryManager currently removes all result_commit_aborted events from open_operations without checking the compensation flag. journal_integrity and journal_commit_inspector validate envelope ordering but not compensation outcome. recovery_audit defaults to this legacy RecoveryManager; separate state/scheduler audits may still catch divergence, but the explicit failed rollback signal is discarded by the candidate path.
+- No failure-injection test was found for failed compensation or missing/malformed flag values. Required C05 behavior: only strict true confirms compensation; false/missing/malformed remains unresolved and blocks clean classification.
+- Finding added to C00 report and roadmap. No runtime source changed; no tests run. C00 remains PARTIAL; carry this into C05 recovery policy before implementation.
+- C00 report commit: 9b89b1aacd72680ddef6a66002f5fcdb4d8bc1be.
+- Roadmap commit: 81c10c1fc7e0f7730392f9e4fa25c1bbbe553e05.

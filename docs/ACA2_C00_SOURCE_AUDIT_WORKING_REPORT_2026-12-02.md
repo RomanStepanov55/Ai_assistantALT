@@ -1,8 +1,8 @@
 # ACA 2.0 — C00 Repository and Source Audit (working report)
 
 Date: 2026-12-02  
-Status: PARTIAL — core inventory and selected integration paths inspected; exhaustive caller/import/schema audit remains open  
-Audited source snapshot: `brain-v2` at `7eda0639fb0ba847bb0befb2a7eb1b775f81dfb0`  
+Status: PARTIAL — repository inventory and first-pass static import graph completed for 84 non-test Python files; dynamic imports, remaining runtime callers, migration compatibility and executable test baseline remain open  
+Audited source snapshot: `brain-v2` at `3391b41ef8fbd54214b85efe05be403ba108e052`  
 Documentation branch: `brain-v2`  
 No runtime source files were changed for this report.
 
@@ -95,7 +95,7 @@ The recursive tree for the audited branch snapshot contains 270 archive entries 
 - `tests/test_recovery_audit.py` tests the audit composition, including injection of a fake recovery manager.
 - `tests/test_cycle_runtime.py` exercises both `CycleRuntime.recover()` and `RecoveryManager.recover()` in separate scenarios.
 - The inspected live app construction and `Agent` request path do not instantiate either recovery service.
-- A complete static import graph for every Python module is still outstanding; the references above are confirmed callsites, not a proof that no other callsite exists.
+- A first-pass static import graph was extracted for all 84 non-test Python files. Conditional imports, importlib/runtime-loaded modules and dynamically selected entrypoints still require targeted caller tracing; the graph is not runtime proof. The references above are confirmed callsites, not a proof that no other callsite exists.
 
 ### Scheduler contract comparison
 
@@ -281,3 +281,35 @@ After that, C05 can move from design to a narrowly scoped implementation plan. N
 ## 9. Second-pass audit limitations
 
 The exact recursive tree and the relevant source/test files were read through the GitHub connector. A separate isolated browser environment could download the public branch archive, but its execution session did not persist across calls; no test command was run from that archive. The source report therefore remains an evidence-backed working audit, not a complete automated static-analysis report. The import graph and migration coverage must remain open until all Python source references are enumerated and validated.
+
+## 3F. First-pass complete Python source/import inventory
+
+The recursive brain-v2 tree at 3391b41ef8fbd54214b85efe05be403ba108e052 contains **157 Python files**: 84 non-test Python files and 73 test/support files under tests/. The non-test inventory includes 51 files under brain/ and 16 under alontito/. A first-pass static import extraction was completed across all 84 non-test files, including the root entrypoints, Pult server, evaluation, training and tool entrypoints. Package __init__.py files were included; optional platform/voice imports were checked separately.
+
+### Confirmed internal dependency edges
+
+- Root terminal entrypoint: alontito.py → alontito.app.
+- Legacy application: alontito.app → alontito.agent; alontito.agent → brain.cognition, brain.autonomy, brain.learning_engine, brain.experience_memory, and brain.skill_synthesis (lazy/conditional imports in the agent implementation).
+- Desktop/web: alontito_launcher.py → pult/server.py → alontito.agent; Pult also loads legacy model, automation, inbox, PC-action and desktop-pet modules.
+- ACA2 runtime: brain.cycle_runtime composes contracts/state, dispatch, journal, evidence, verification, reconciliation, recovery protocol and task orchestration modules.
+- Evaluation/training entrypoints: evaluation.compare_models → brain.learning_engine + evaluation.regression_suite; tools.teacher_generate → alontito.model + brain.learning_engine; training.self_train_lora → brain.learning_engine.
+- Cross-layer dependencies remain: brain.autonomy → alontito.selfdev and brain.consolidation → alontito.memory. Conversely, legacy alontito.agent imports ACA2-adjacent brain modules. This is real package coupling; do not assume the brain/ package is a self-contained replacement boundary.
+- brain.opus_local_core imports ExperienceMemory, LearningEngine and skill_synthesis; the static pass did not establish it as part of the production request path.
+
+This is a static source-import inventory. It does not prove which conditional imports execute in each runtime mode, and it does not yet enumerate every attribute-level caller or plugin/dynamic loader. The 73 test/support files were inventoried separately; no test command was executed in this pass.
+
+## 3G. Additional persistence compatibility and reliability risks
+
+1. **Legacy JSON version is declared but not enforced.** alontito.memory.Memory.VERSION = 1; load() merges any decoded dictionary into defaults and backfills only skills and facts. It does not reject a newer version, validate a supported version range, or execute a versioned migration chain. A payload with an unexpected schema can therefore be accepted as if compatible. This is a source-level compatibility risk; no data was modified.
+2. **Relative SQLite paths depend on process working directory.** ExperienceMemory defaults to data/alontito_memory.sqlite3; LearningEngine defaults to data/alontito_learning.sqlite3 and data/curated_training.jsonl. These paths are relative to the process working directory, whereas legacy Memory derives its default path from the repository root. Different launch working directories can select different files. The actual launcher working-directory behavior needs a separate runtime/entrypoint check before classifying this as a user-visible defect.
+3. **Approved-example export has a cross-store crash window.** LearningEngine.export_approved() appends JSONL records and then marks their SQLite rows exported within the SQLite connection context. The filesystem append and SQLite transaction are not atomic together. A process failure after the append but before the database commit can leave the rows pending and cause a retry to append duplicate JSONL records. The inspected tests cover approval gating and ordinary repeat export, but no crash injection at this boundary was found. This is a source-level risk, not a reproduced failure.
+4. **Schema ownership remains distributed.** LocalEventStore performs one additive generation column migration; ExperienceMemory and LearningEngine create tables/indexes without a visible schema-version registry. Legacy JSON memory uses its own version field without a migration dispatcher. No migration/import path from the legacy JSON/JSONL stores into ACA2 durable state was identified in the inspected source.
+
+## 3H. C00 remaining closure conditions
+
+- Trace conditional imports and attribute-level callers for the legacy/new cross-layer modules; verify whether any dynamic module loading reaches ACA2 runtime or persistence.
+- Inspect all remaining recovery-related test fixtures and legacy/ACA2 data serialization contracts, including checkpoint versions and operation/evidence payload evolution.
+- Establish actual launch working directories for terminal and Pult paths before changing any default data paths.
+- Decide how exactly-once or deduplicated JSONL export should be guaranteed across the SQLite/filesystem boundary; do not patch without a transaction/idempotency design and regression test.
+- Obtain a reproducible Python environment for python -m pytest tests/ -x -q; no test result is claimed here.
+- Keep C00 PARTIAL until the above checks are closed or explicitly accepted as deferred risks. Mission 5 mutating reconciliation remains blocked on C00 and the separate C05 policy audit.

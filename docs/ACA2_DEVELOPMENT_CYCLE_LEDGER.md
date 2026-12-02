@@ -356,3 +356,17 @@ This ledger records project work cycles as concise decision/outcome/change summa
 - Created `docs/ACA2_MASTER_DEVELOPMENT_ROADMAP_2026-12-02.md` with the cycle protocol, target module map, dependency order C00–C21, current observations, definition of done and status vocabulary.
 - Next active cycle: C00 complete repository/source/caller/test/schema inventory, followed by C05 Mission 5 recovery-entry-point and finding-to-resolution policy audit. No mutating operator reconciliation is authorized before the audit.
 - GitHub commit: `502d1deac4af1fc6d556697a636faf50eea2a308`. This cycle is architecture/documentation plus a limited source read; no runtime source was changed and no tests were executed in this session.
+
+
+## Cycle 2026-12-02 — C00 source audit working report and specialist delegation
+
+- Re-read repository `AGENTS.md` and `MODEL.md`; inspected the exact `brain-v2` source tree at the pre-audit documentation head.
+- Inspected the core ACA2 contracts, state/lifecycle owners, runtime, recovery/reconciliation modules, SQLite store, scheduler/dispatch path, evidence validation, context selection, learning/autonomy modules, and selected live application entrypoints.
+- Confirmed multiple distinct recovery/reconciliation implementations: `CycleRuntime.recover()`, legacy `RecoveryManager.recover()`, `recovery_audit.audit_recovery_path()`, plus read-only reconciliation helpers. The Mission 5 split-authority concern is supported by source.
+- Identified overlapping scheduler implementations (`TaskScheduler` and `AgentScheduler`) and an apparent contract gap: `AgentDescriptor.max_concurrent_tasks` is validated but the inspected dispatch path does not enforce it.
+- Confirmed that the inspected ACA2 source tree does not yet contain a dedicated Knowledge Graph or Active Topic Memory implementation. `ContextEngine` is currently a simple deterministic selector with approximate token estimation, not a fully integrated context pipeline.
+- Recorded the implementation-status matrix, recovery authority map, selected test inventory, follow-up risks and explicit audit limitations in `docs/ACA2_C00_SOURCE_AUDIT_WORKING_REPORT_2026-12-02.md`.
+- Added `docs/ACA2_AGENT_DELEGATION_PROTOCOL_2026-12-02.md`: Manus for concrete rigged 3D assets, Genspark for defined photographic assets, Gemini for inline-supplied multimodal/long-form review, Grok for bounded adversarial review, and DeepSeek only for self-contained tasks that do not depend on external links. These are user-reported tool capabilities, not independently benchmarked guarantees.
+- No runtime source files changed and no tests were executed in this session. GitHub commit status returned no checks for the audited base commit; Mission 4's 670-test result remains historical agent-reported evidence.
+- C00 status: PARTIAL. Exhaustive import/caller tracing, application composition, SQLite schema/migration comparison and full recovery call-site inventory remain open. No Mission 5 mutating API is authorized before those audits.
+- Documentation commits: delegation protocol `178b1f6cc01022557c6cac2dbefa43cf90ee9408`; C00 report and correction `de00cbfa8a723fbb83a6d4824ed722bbfee73f2d`, `4e4e3f612d767da487d2d4a5ae12cc90e694ec69`.

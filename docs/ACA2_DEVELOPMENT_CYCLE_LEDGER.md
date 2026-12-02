@@ -480,3 +480,10 @@ This ledger records project work cycles as concise decision/outcome/change summa
 - Confirmed by source structure only; no tests or test code changed and no collection command was run. Require a targeted pytest collection check after moving them to class/top-level scope.
 - C00 report commit: 99d87bbb551f38e0e3386ce2a99c2b35845e8d21.
 - Roadmap commit: 4f38afa90af90862b2a5afd4a42cd5fead7699e8.
+
+
+## C00 continuation — complete static test-discovery scan
+
+- Scanned all 73 Python files under `tests/` for test methods defined within module-level `if __name__ == "__main__":` suites. Only the two already identified in `tests/test_local_event_store.py` were found; no other matches in this specific static pattern scan.
+- C00 report update: 8385d0340cb66f4f0217ed9a6bd385fe6ddf45f9.
+- Roadmap update: ab67eeebfc3bd22423db34c6f04b2ce77c5ea661.

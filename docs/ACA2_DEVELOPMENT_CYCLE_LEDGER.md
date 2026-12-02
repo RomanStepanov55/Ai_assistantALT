@@ -417,3 +417,7 @@ This ledger records project work cycles as concise decision/outcome/change summa
 - Clarified that `alontito.brain.Brain` is a legacy reflection/summary helper, not the ACA2 cognitive kernel; its `propose()` deliberately returns `None`. Pult background autonomy also calls the legacy `Agent.autonomy_tick()`.
 - Updated C00 report with the two production paths and migration implications. No runtime behavior changed.
 - Commit: `f5e6905c3d2c3d23071a81984bbd8baa7b0d3bd9`.
+
+
+- Updated the master roadmap with the confirmed terminal/Pult entrypoint map and explicit adapter-based migration requirement.
+- Roadmap commit: `170e18074d2f5e570ada6997636cf9ee177435e1`.

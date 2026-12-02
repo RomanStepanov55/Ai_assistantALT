@@ -539,3 +539,10 @@ This ledger records project work cycles as concise decision/outcome/change summa
 - `load_evidence()` validates the row's own payload checksum but does not reconcile `recorded_seq` and final checksum/status against `evidence_recorded` and ordered `evidence_updated` markers. Legacy replay does not perform that cross-check either.
 - A table-only edit to both evidence payload and row checksum can evade the local check while the journal retains the original checksum history. This is a source-level finding, not an executed tampering reproduction.
 - Add a read-only evidence journal verifier and adversarial row/marker tests. No runtime source/tests changed; test suite not run.
+
+
+## C00 continuation — operator-facing audit omits operation-table verifier
+
+- `CycleRuntime.recover()` invokes `verify_operation_journal()`; `recovery_audit.audit_recovery_path()` does not. It uses legacy replay, result-commit envelope inspection and cycle integrity, but never checks `LocalEventStore.operations()` against operation markers.
+- The current audit tests use fake store/manager objects and cannot prove operation-row/journal parity is checked. The unified audit must compose the single authoritative verifier and block on unavailable or inconsistent results.
+- No runtime source/tests changed; test suite not run.

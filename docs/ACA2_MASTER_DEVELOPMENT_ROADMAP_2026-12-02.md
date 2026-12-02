@@ -286,3 +286,10 @@ The terminal and Pult launch paths have now both been traced. `alontito.py` star
 
 - Scanned all 73 Python files under `tests/` for test methods defined beneath a module-level `if __name__ == "__main__":` guard. Only the two already recorded in `tests/test_local_event_store.py` were found. No other matching hidden test definitions were detected by this static pattern scan.
 - C00 report update: 8385d0340cb66f4f0217ed9a6bd385fe6ddf45f9.
+
+
+## C00 continuation — recovery protocol cardinality mismatch
+
+- `recovery_protocol.STEPS` and its module contract require exactly one occurrence of each named step. `CycleRuntime.recover()` currently appends a `decide/FINALIZED` step inside the loop over every safe APPLIED finalization candidate. Multiple candidates therefore yield duplicate `decide` entries; `ordered()` sorts but does not deduplicate.
+- Existing tests cover the exact step list for a clean cycle and one finalized operation, but not multiple finalization candidates. Required fix/test: aggregate finalized operation IDs and emit one terminal decision step reflecting the aggregate result; test at least two candidates and assert every protocol step appears exactly once.
+- C00 report commit: bccd51cee42b8c6453cfccf5502c5021bce6bf42.

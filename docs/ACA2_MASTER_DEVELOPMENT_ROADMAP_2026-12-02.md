@@ -273,3 +273,10 @@ The terminal and Pult launch paths have now both been traced. `alontito.py` star
 - The repository DOES contain `tests/test_result_ingestion_compensation.py::test_compensation_failure_is_explicit`, which injects scheduler.finish() failure plus receipt rollback failure and verifies the surviving receipt/review-required result. The gap is downstream recovery interpretation: no test passes that journal through RecoveryManager, journal_commit_inspector or recovery_audit and asserts false/missing/malformed compensation flags remain unresolved.
 - The composed recovery_audit also performs state/scheduler integrity checks; the existing failure fixture's receipt + RUNNING scheduler divergence should be caught there. Do not claim that the composed audit reports the whole case clean. The confirmed defect is narrower: RecoveryManager and the journal sequence inspector discard a safety-relevant compensation outcome when classifying the terminal abort marker.
 - C00 report was corrected to reflect this existing test. Report correction commit: 9f490c52a723befc9821fd26d2de918bd2a037bb.
+
+
+## C00 continuation — test discovery defect (2026-12-02)
+
+- Source inspection found two test methods in `tests/test_local_event_store.py` defined inside the module-level `if __name__ == "__main__":` suite, after `unittest.main()`: `test_event_cursor_global_and_cycle_scoped` and `test_event_cursor_validation`. Under pytest import they are not defined, so they cannot be collected. Direct script execution invokes unittest.main() before reaching those definitions.
+- This is a confirmed test-discovery defect, not a test failure result. The audit did not move the tests or run collection. Add a targeted collection check after moving them into the test class/top-level scope.
+- C00 report commit: 99d87bbb551f38e0e3386ce2a99c2b35845e8d21.

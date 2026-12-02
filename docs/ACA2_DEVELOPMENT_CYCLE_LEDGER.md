@@ -421,3 +421,14 @@ This ledger records project work cycles as concise decision/outcome/change summa
 
 - Updated the master roadmap with the confirmed terminal/Pult entrypoint map and explicit adapter-based migration requirement.
 - Roadmap commit: `170e18074d2f5e570ada6997636cf9ee177435e1`.
+
+
+## C00 continuation — first-pass import graph and persistence reliability review
+
+- Counted the recursive Python tree at branch head 3391b41ef8fbd54214b85efe05be403ba108e052: 157 Python files total (84 non-test source files; 73 test/support files).
+- Completed first-pass static import extraction for all 84 non-test Python files, including root entrypoints, legacy application, ACA2 modules, Pult, evaluation, training and tools. Conditional imports, dynamic loaders and attribute-level callers remain open; this is not runtime proof.
+- Confirmed cross-layer edges brain.autonomy → alontito.selfdev and brain.consolidation → alontito.memory, alongside legacy alontito.agent → brain cognition/autonomy/learning/experience. The brain package is not yet a cleanly isolated integration boundary.
+- Added source-level persistence risks to the C00 report: legacy Memory.VERSION is not enforced by load(); ExperienceMemory/LearningEngine default paths are CWD-relative; approved JSONL export and SQLite exported-state commit have a crash window that can duplicate output on retry. None of these risks was reproduced in a runtime test.
+- Updated C00 report and master roadmap. No runtime source changed; no tests executed. C00 remains PARTIAL; C05 policy audit and Mission 5 mutating reconciliation remain blocked pending C00 closure.
+- C00 report commit: 01afb6e498eab33d414bcad1c37d1e4d5f9d4ebd.
+- Roadmap commit: 02f255aab6e6247057d35579ee9445c1d9a25da8.

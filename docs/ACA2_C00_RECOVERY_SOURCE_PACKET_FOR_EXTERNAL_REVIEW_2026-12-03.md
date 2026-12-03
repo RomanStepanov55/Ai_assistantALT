@@ -132,3 +132,10 @@ The branch-specific scan covers all 157 Python files at the target revision (84 
 Test-side references are in the runtime harness/child processes and the recovery, checkpoint, journal, durability, and reconciliation test modules. This is a static symbol scan, not proof against dynamic dispatch or non-Python callers.
 
 C00 remains PARTIAL / TEST BASELINE BLOCKED: the source inventory is now complete for the scanned Python symbols, but ChatGPT has not run the suite in a reproducible checkout. No runtime/test code was changed.
+
+
+## 10. Test environment update after packet assembly
+
+The repository now includes `requirements-dev.txt` and `.github/workflows/aca2-tests.yml` on `brain-v2`. The workflow runs `python -m pytest tests/ -x -q` only for pushes/PRs targeting `brain-v2`; it does not deploy or touch `main`. Two event-cursor tests formerly nested below the script guard in `tests/test_local_event_store.py` are now discoverable by pytest.
+
+The external reviewer should use the current branch head, not the earlier packet assembly commit. At the time of this update, GitHub Actions run 3 was still in progress at `5d4c68ab6e40c1c60f0a437ac1f1297fcb115f09`. No test pass is claimed until the run completes.

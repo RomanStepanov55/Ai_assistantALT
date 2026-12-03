@@ -428,3 +428,10 @@ The contract now has 30 adversarial cases and requires pre/post scheduler snapsh
 The contract now explicitly preserves the autonomy requirement: clean inspection is silent; deterministic bookkeeping finalization may run through a separate internal mutation gate after complete validation; only critical/ambiguous findings require owner review. Inspection and preview remain read-only.
 
 A compensated result-ingestion retry now requires a new outer op_id, the same verified task/agent/result digest, strict compensated-abort state, and local-only re-ingestion. Reusing the prior committed op_id returns its cached outcome. The worker is never invoked again.
+
+
+### C05 adversarial test implementation plan prepared (2026-12-03)
+
+Added `docs/ACA2_C05_TEST_IMPLEMENTATION_PLAN_2026-12-03.md`. It maps the 30-case contract to proposed pytest modules, real-SQLite fixtures, raw-row mutation discipline, crash/multiprocess tests, existing test modules to extend, and a staged implementation order.
+
+This is a plan only; none of the C05 adversarial tests have been implemented. DeepSeek V4.1 Flash's future task is to review this plan after the Grok source/contract review is reconciled.

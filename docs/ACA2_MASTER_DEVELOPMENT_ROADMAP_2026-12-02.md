@@ -499,3 +499,13 @@ C05 acceptance matrix synchronized: T27's crash-after-prepare case is now explic
 
 
 C05 T42 final parity: invalid proof schema/source/revision transition is RECOVERY_REFUSED; absent or unverifiable compensation evidence is UNRESOLVED_ABORT / REVIEW_REQUIRED. Contract and test-plan oracles aligned.
+
+
+### C05 fourth independent review reconciled — not frozen
+
+Grok re-reviewed HEAD `8e24cffb3c609056f6e46b9d0fe4488c9303cf97` and returned ACCEPT WITH CONDITIONS. The three remaining gaps are now addressed in the proposed contract/test plan:
+- Compensation proof is owner-specific: CognitiveStateManager runtime revision is separate from CycleCheckpoint schema revision; cycle_state digest excludes runtime revision and validates exact update_state call receipts (delta 0 for no successful mutation, +2 for one successful forward update and one successful rollback). AgentScheduler has no revision; its full snapshot digest is checked and, if needed, restored through restore_from_snapshot then re-snapshotted. Explicit adapter mutexes covering all relevant owner mutations are a prerequisite; SQLite locking alone is not an owner lock. Durable prepare precedes owner mutation; live post-compensation snapshots and abort append share one BEGIN IMMEDIATE transaction while owner locks remain held.
+- Finding-code map has one classification per code; INCOMPLETE_SCAN is separate. T28 now has one exact code per matrix cell; MISSING_NONTERMINAL_MARKER is T05-only.
+- Proposal expiry is server-generated during preview from one SQLite timestamp plus SERVER_POLICY_TTL_SECONDS. Client expiry/TTL input is rejected as MALFORMED_PROPOSAL_EXPIRY; confirmation uses one SQLite timestamp and equality is stale.
+
+T42/T49/T52/T53 and source ownership were aligned. These are docs-only changes; no runtime/test implementation changed and no tests ran. Proposed mutex/proof APIs do not exist yet. C05 remains NOT FROZEN pending independent review of lock coverage and implementability.

@@ -7,10 +7,10 @@
 - Public repository: https://github.com/RomanStepanov55/Ai_assistantALT
 - Default branch: `main`
 - **Review branch: `brain-v2`**
-- Latest Grok-reviewed runtime/test snapshot: `3cd6ded27636e02cb909cca99dc11bb37f266cec`
-- Exact documentation snapshot for this review packet: `6fd657f23cf8defd6fe6f65f89cdef8e482a325a` (the packet update itself follows in the next commit)
+- Latest Grok-reviewed runtime/test snapshot: `8e24cffb3c609056f6e46b9d0fe4488c9303cf97`
+- Exact revised documentation snapshot for this review packet: `6ed7bcd20feee056bb6054fb5662ade137b43380` (the packet update itself follows in the next commit)
 - Branch tree: https://github.com/RomanStepanov55/Ai_assistantALT/tree/brain-v2
-- Runtime and test files are unchanged from the reviewed snapshot; all subsequent changes through the documentation snapshot above are documentation-only.
+- Runtime and test files are unchanged from the reviewed snapshot; all subsequent changes through the documentation snapshot above are documentation-only. The compare from `3cd6ded` through this snapshot contains no changes outside `docs/`.
 
 A search limited to `main` is the wrong target. Open the branch-specific links in this packet. The repository is public; no connected-account access is required.
 
@@ -122,21 +122,42 @@ The latest contract explicitly states:
 The full suite also passed after the C05 audit/contract updates: [GitHub Actions run 38](https://github.com/RomanStepanov55/Ai_assistantALT/actions/runs/47072915415), commit `89f6827850257126df70198dc23653c424427c68`, **672 passed in 8.09s**. No runtime or test files changed after this passing run; subsequent changes were docs/packet updates.
 
 
-## 12. Independent review results and current reconciliation
+## 12. Fourth independent review and latest reconciliation
 
-The first two Grok reviews returned ACCEPT WITH CONDITIONS. The latest review rechecked `brain-v2` at `3cd6ded27636e02cb909cca99dc11bb37f266cec` and returned **ACCEPT WITH CONDITIONS** again. The reviewer states that six of the previous seven conditions are substantively closed, but six new contract gaps remain. No tests were run by Grok; the 672-pass result remains the GitHub Actions run cited above, not a local test execution by the reviewer.
+The latest Grok review rechecked brain-v2 at `8e24cffb3c609056f6e46b9d0fe4488c9303cf97`. The reviewer confirms that snapshot `6fd657f23cf8defd6fe6f65f89cdef8e482a325a` is included in that HEAD, only the review packet changed afterward, the diff from `3cd6ded` outside docs/ is empty, and tests were not run. Verdict: **ACCEPT WITH CONDITIONS**. Three remaining gaps were identified and are now addressed in the revised documentation snapshot `6ed7bcd20feee056bb6054fb5662ade137b43380`.
 
-The latest six conditions and the corrections now in the contract/test plan are:
+### 12.1 Owner-specific compensation proof — critical review focus
 
-1. **Compensation proof self-certification:** prepare-time live owner snapshots and validator-computed digests are durably fixed in `result_commit_prepared` before mutation. The abort marker cannot introduce its own baseline or after digest. The validator obtains the post-compensation live owner snapshots under owner locks and the same `BEGIN IMMEDIATE` transaction, computes the digest itself, and validates the exact owner revision transition. Reopen/reconstructed state cannot create proof.
-2. **External outcome escape:** `ATTACH_EVIDENCE` has no exception. `external_outcome_status` remains UNKNOWN for every C05 inspection/response; an independent verifier is outside C05.
-3. **Cycle aggregate:** any IN_PROGRESS operation, review/refusal finding, unresolved abort, finalization candidate, incomplete scan or partial finalization blocks cycle-level CLEAN.
-4. **Kind-aware finalization:** strict `accepted is True` is required only for `ingest_result`; non-ingest operations require `accepted` to be absent, and absence is normal.
-5. **Finding-code consistency:** the conflicting secondary fallback is removed. Unknown codes default only to `RECOVERY_REFUSED`; `CROSS_PROTOCOL_STATE_MISMATCH` is refusal-only and incomplete cross-protocol states use separate review-only codes.
-6. **Expiry source/type:** one SQLite UTC epoch-seconds timestamp is read inside each `BEGIN IMMEDIATE` confirmation transaction; `expires_at_utc_epoch_seconds` is a strict non-bool integer; equality is stale.
+The previous common 0/+2 rule was not implementable for both existing owners. Source inspection confirms:
+- `CognitiveStateManager.snapshot()` returns `StateSnapshot(checkpoint, revision)`; each successful `update_state()` increments the runtime revision once. `CycleCheckpoint.revision` is a different schema-version field.
+- `AgentScheduler.snapshot()` returns task status/assignment/outcome records and exposes no revision. `restore_from_snapshot()` is its existing validated restore API.
+- Neither owner currently exposes the required shared mutex. SQLite transaction locking does not lock these in-memory owners.
 
-The contract acceptance matrix and detailed test plan both now contain every ID T01–T53, including T27's crash-after-prepare case. A document-level ID scan confirms full set parity; this is not a test execution. The test plan now covers T01–T53. T49 tests compensation proof against self-certification; T50 tests cycle aggregation and partial finalization; T51 tests non-ingest finalization; T52 tests the closed finding-code registry; T53 tests the strict SQLite expiry representation. T45 continues to assert that attaching receipts/acknowledgements never raises the C05 external-outcome status. T42 also separates malformed proof schema/source/revision transition (`RECOVERY_REFUSED`) from missing or unverifiable compensation evidence (`UNRESOLVED_ABORT` / `REVIEW_REQUIRED`), with disjoint finding-code mappings. T28 now checks the exact per-cell finding code: terminal contradictions are refusal-only `CROSS_PROTOCOL_STATE_MISMATCH`; incomplete but non-contradictory pairs use review-only `OUTER_INNER_STATE_INCOMPLETE` or `MISSING_NONTERMINAL_MARKER`.
+The contract now defines separate proof rules. For cycle_state, digest the checkpoint content excluding the separate runtime revision; accept only no successful forward update_state call with delta 0, or exactly one successful forward call plus one successful rollback call with delta +2, exact restored digest and typed call receipts. For scheduler, do not invent a revision; compare the complete live snapshot, restore through `restore_from_snapshot(prepare_snapshot)` only if needed, then re-snapshot and require exact digest equality.
 
-Read the full [C05 Grok Review Reconciliation](ACA2_C05_GROK_REVIEW_RECONCILIATION_2026-12-03.md), [Recovery Integrity Contract](ACA2_C05_RECOVERY_INTEGRITY_CONTRACT_2026-12-03.md), and [Adversarial Test Implementation Plan](ACA2_C05_TEST_IMPLEMENTATION_PLAN_2026-12-03.md).
+A proposed adapter mutex for each owner must cover every relevant read and mutation, in fixed acquisition order cycle_state then scheduler, from prepare baseline capture through durable prepare, mutation/rollback, live post-compensation snapshots and abort append. The prepare marker is committed before owner mutation. The post-compensation snapshots and abort append occur in one `BEGIN IMMEDIATE` transaction while both owner locks remain held. If any relevant mutator can bypass the shared lock, compensation is unprovable and remains UNRESOLVED_ABORT. These mutexes and proof APIs are not present in the current runtime; this is a future implementation prerequisite, not a claim about existing behavior.
 
-**Current status:** C05 remains design-only and is not frozen. No C05 runtime or test implementation has changed, and no tests have been run for this revision. The current review target is the exact documentation snapshot `63ddcbe57288ab7c0742af08a86811b7753b35c7`; packet metadata is committed immediately after that snapshot. Reviewers should inspect the branch-specific documents and report whether each of the six conditions is fully closed, identify any remaining contradiction or implementation impossibility, and give one final verdict. `main` remains untouched.
+### 12.2 Finding-code and T28 exactness
+
+The registry now separates `INCOMPLETE_SCAN` from `REVIEW_REQUIRED` and gives each code one classification. `MISSING_NONTERMINAL_MARKER` is reserved for T05 and cannot be used in T28. Contract §9.1 contains a normative exact code for every outer × inner matrix cell: review cells use `OUTER_INNER_STATE_INCOMPLETE`; refusal cells use `CROSS_PROTOCOL_STATE_MISMATCH`, except the dedicated malformed-accepted and duplicate-prepare codes; open PREPARED pairs emit `CYCLE_HAS_IN_PROGRESS_OPERATION` at cycle aggregation. T28 rejects alternative codes.
+
+### 12.3 Server-generated expiry
+
+Preview now generates and persists `expires_at_utc_epoch_seconds = preview_sqlite_now + SERVER_POLICY_TTL_SECONDS` using one SQLite timestamp in the proposal-store transaction. Client expiry/TTL fields are rejected as `MALFORMED_PROPOSAL_EXPIRY`; they cannot choose or extend the deadline. Confirmation independently obtains one SQLite timestamp inside `BEGIN IMMEDIATE`; equality is stale. T53 covers issuance and confirmation.
+
+The detailed plan updates T28, T42, T49, T52 and T53 and maps T49/T53 to their actual source owners/transactions. These are documentation changes only. No C05 runtime or test implementation changed; no tests were run for this revision. The old **672 passed** result belongs to an earlier GitHub Actions baseline and is not evidence for this revision.
+
+## 13. Required decision for this review
+
+Re-review the exact documentation snapshot `6ed7bcd20feee056bb6054fb5662ade137b43380` and source files `brain/cognitive_state_manager.py`, `brain/task_orchestrator.py`, and `brain/result_ingestion.py`. Do not modify the repository or implement code. In particular:
+1. Confirm or reject the owner-specific cycle_state revision rule and the exclusion of runtime revision from its content digest.
+2. Confirm that scheduler snapshot/restore/snapshot is sufficient without a revision counter, or state the exact additional scheduler API required.
+3. Assess whether the proposed per-owner mutex boundary can actually cover every mutation path; identify any bypass or lock-order/deadlock issue.
+4. Check that the prepare marker is durably committed before mutation and that the post-compensation live snapshots plus abort append share one `BEGIN IMMEDIATE` transaction while owner locks remain held.
+5. Verify the one-code-per-cell T28 table against §8.3 and the single-classification registry.
+6. Verify preview-generated expiry cannot be chosen or extended by the client and that T53 checks both issuance and confirmation.
+7. Check that T42/T49/T52/T53 fixtures, exact oracles and source/test ownership agree across contract and plan.
+
+Report each remaining issue with severity, classification, exact section/source, concrete scenario, why the current rule is insufficient, and minimal correction. Distinguish contract gaps, current source facts, test gaps and potential risks. Do not claim tests passed. Finish with one verdict: ACCEPT / ACCEPT WITH CONDITIONS / REJECT. C05 remains NOT FROZEN until this independent review accepts the contract.
+
+`main` remains untouched.

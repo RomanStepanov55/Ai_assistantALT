@@ -201,3 +201,12 @@ The two protocols are consequently not explicitly cross-bound. A canonical verif
 **Required policy:** include `op_id` and canonical request/result digest references in the result-commit envelope; verify that task_id/agent_id/result digest match the operation row's request. The full result request should remain in the local operation row (or another durable local payload store); do not duplicate sensitive result text into journal markers if a digest/reference is sufficient.
 
 **Retry clarification:** after a validated compensated abort, the only retry that may be considered is local re-ingestion of the same durable validated result request. It must not rerun the worker or any external action. If the durable result request cannot be recovered and verified, the case remains unresolved; no worker replay is allowed.
+
+
+### C05-SRC-17 — outer operation and inner result-commit state machines are not cross-validated
+
+`CycleRuntime.ingest_result()` wraps `ingest_agent_result()` in the general `_run()` operation protocol. The outer `operations` row stores the full `_result_request(result)`. The inner result-commit journal uses a separate task/agent envelope and does not include the outer `op_id` or request/result digest.
+
+When ingestion is rejected but the receipt rollback succeeds, the inner result-commit envelope is ABORTED while the outer `_run()` can still commit its operation row: the returned payload has `accepted=False` but `needs_reconciliation=False`, so `commit_if` permits the outer operation to become COMMITTED. This can be a valid completed/rejected command, but the current independent inspectors do not bind the two protocols or validate their expected combination.
+
+**Required policy:** define COMMITTED as “the command outcome and local bookkeeping are durably recorded,” not synonymous with business/task success. Bind outer op_id, request hash and result digest to the inner envelope. Enforce a cross-protocol matrix: accepted result requires a committed result envelope; rejected-but-fully-compensated result may have a compensated-abort envelope and a committed outer command record; unresolved partial effect must remain APPLIED/incomplete and cannot be marked committed. Any mismatched combination is a blocker.

@@ -451,3 +451,13 @@ Contract/test-plan changes on `brain-v2`:
 - add T31–T40 for historical booleans, key collision, reason-string spoofing, unknown event type, evidence recorded_seq mismatch, expiry, client write-set tampering, cross-cycle idempotency, lost abort marker and post-reopen scheduler reconstruction.
 
 C05 remains design-only and **not frozen**. No runtime or C05 test code changed. Next gate: verify the revised documents for consistency, then obtain independent review of the corrected package before implementation.
+
+
+### C05 review follow-up — additional source findings (2026-12-03)
+
+The corrected contract pass was followed by a focused source read of `result_ingestion.py`, `cycle_runtime.py`, `recovery_manager.py`, `journal_integrity.py`, `journal_commit_inspector.py`, `task_orchestrator.py` and `local_event_store.py`. The source-policy audit now records:
+- SRC-20: `needs_reconciliation` is derived from reason-string substring matching and controls outer operation commit eligibility; replace with explicit typed outcome.
+- SRC-21: legacy RecoveryManager stores operation op_id and result task_id keys in one dictionary; separate identity namespaces are required.
+- SRC-22: LocalEventStore.verify() validates hash-chain integrity but not event vocabulary/schema; hash-valid unknown events must still fail closed.
+
+The contract's T33, T32 and T34 cover these respectively. The C05 matrix is now T01–T40. Grok's reviewed runtime/test snapshot remains `d3fb855910cfc1da80188ae08186e8c3f0504ca3`; all later changes are documentation-only. C05 remains design-only and not frozen.

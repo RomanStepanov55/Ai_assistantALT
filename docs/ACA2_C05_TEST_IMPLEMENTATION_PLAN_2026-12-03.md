@@ -7,7 +7,7 @@ Parent: [C05 Recovery Integrity Contract](ACA2_C05_RECOVERY_INTEGRITY_CONTRACT_2
 
 ## 1. Purpose
 
-Translate the 60-case C05 acceptance matrix into an implementation-ready pytest structure. This plan is intentionally separate from runtime implementation. It can be independently reviewed before code changes begin.
+Translate the 61-case C05 acceptance matrix into an implementation-ready pytest structure. This plan is intentionally separate from runtime implementation. It can be independently reviewed before code changes begin.
 
 Baseline reference only: GitHub Actions run 3 reported **672 tests in 13.65s** on Python 3.12.16. This is not a result of this plan/review pass. Preserve that baseline and add the C05 tests; do not delete or weaken existing coverage.
 
@@ -18,7 +18,7 @@ These are proposed new test modules, not existing APIs:
 | Proposed test module | Contract cases | Primary responsibility |
 |---|---|---|
 | `tests/test_operation_journal_integrity.py` | T01–T05 | Operation row ↔ journal binding, request hash, kind, result digest, marker cardinality/order |
-| `tests/test_result_commit_state_machine.py` | T06–T09, T25–T30, T42–T45, T49, T54–T60 | Compensation proof schema/owner coverage, retry parity, scheduler partial mutation, ingest_result-only outer/inner protocol linkage, owner locks and external-truth boundary |
+| `tests/test_result_commit_state_machine.py` | T06–T09, T25–T30, T42–T45, T49, T54–T61 | Compensation proof schema/owner coverage, retry parity, scheduler partial mutation, ingest_result-only outer/inner protocol linkage, owner locks and external-truth boundary |
 | `tests/test_cognitive_state_manager.py` | T54 | Full cycle_state mutex coverage for all public mutators and observation APIs |
 | `tests/test_budget_manager.py` | T55 | Dedicated budget mutex, encapsulated usage/limits, direct concurrent mutation and lock-order checks |
 | `tests/test_task_orchestrator.py` | T57 | Scheduler configuration immutability and fixed budget binding during compensation lease |
@@ -173,10 +173,11 @@ Each case should assert the finding code, affected op_id, relevant sequence refe
 - T58: instrument `CycleRuntime.ingest_result()` and its store/owner calls. Assert cycle_state → scheduler → budget locks are acquired before `_run()` writes outer `operation_prepared`; the same lease remains held across inner result prepare/terminal, state/scheduler mutations, outer `operation_applied`, runtime checkpoint persistence, and outer commit or abort. Inject failures at each boundary; no owner lock may be acquired while SQLite is held, and no owner lease may be released before the outer terminal write.
 - T59: prepare valid result input, then inject a competing state/task/dispatch/budget-identity change immediately before the ingestion lease is acquired. Under the lease, re-read canonical snapshots and revalidate EXECUTING cycle status, active RUNNING assignment, task/agent identity, duplicate-result guard, dispatch parity, task-spec/config digest and budget identity. Each stale case must produce a typed refusal with zero owner mutations, no inner prepare marker and no worker replay.
 - T60: construct `CycleRuntime` with a `BudgetManager` while `AgentScheduler.budget` is unset; assert `CycleRuntime.__init__()` uses the explicit `bind_budget_once()` API and the scheduler exposes the same object read-only. Assert the one-time bind fails after task registration/assignment or after any runtime operation begins, and a second bind or replacement with another manager is rejected. Preserve the existing mismatch-construction failure.
+- T61: construct CycleRuntime with (a) a runtime-only budget, (b) a scheduler-only budget, and (c) both references equal; assert one canonical object identity is used by scheduler and runtime and persisted by `_persist_snapshot()`. Reject mismatched objects. While the outer lease is held, attempt to reassign runtime.state, scheduler, store, journal, budget, evidence, validator, agents and coordinators; all references must be read-only or the operation must detect identity mismatch before any further mutation/write. Verify no operation can silently switch to an unleased owner or different journal/store.
 
 Every test uses a real temporary SQLite file, closes/reopens where indicated, and asserts no worker/tool/network callback. T25, T30 and T40 must not use a FakeStore for the recovery decision.
 
-### 5.10 Source ownership for T31–T60
+### 5.10 Source ownership for T31–T61
 
 | Cases | Test module | Existing source/owner under test |
 |---|---|---|
@@ -203,6 +204,7 @@ Every test uses a real temporary SQLite file, closes/reopens where indicated, an
 | T58 | `tests/test_cycle_runtime.py`, `tests/test_result_commit_state_machine.py` | `brain/cycle_runtime.py`, `brain/result_ingestion.py`; acquire owner lease before outer operation prepare and hold through durable checkpoint and outer terminal marker |
 | T59 | `tests/test_cycle_runtime.py`, `tests/test_result_ingestion_compensation.py` | `brain/cycle_runtime.py`, `brain/result_ingestion.py`; locked revalidation of all ingestion preconditions and TOCTOU race injections |
 | T60 | `tests/test_task_orchestrator.py`, `tests/test_cycle_runtime.py` | `brain/task_orchestrator.py`, `brain/cycle_runtime.py`; one-time scheduler budget binding, read-only reference, existing runtime injection compatibility and post-initialization rebind refusal |
+| T61 | `tests/test_cycle_runtime.py`, `tests/test_result_commit_state_machine.py` | `brain/cycle_runtime.py`; read-only collaborator references, stable identity under lease and canonical budget resolution for scheduler-only/runtime-only construction |
 
 ## 6. Test implementation order
 
@@ -231,4 +233,4 @@ DeepSeek's future task is to adversarially review this test implementation plan 
 
 ## 9. Status boundary
 
-No test code for these 60 C05 contract cases has been written. The current 672-test suite is a baseline only. C05 implementation remains blocked on independent review and contract freeze.
+No test code for these 61 C05 contract cases has been written. The current 672-test suite is a baseline only. C05 implementation remains blocked on independent review and contract freeze.

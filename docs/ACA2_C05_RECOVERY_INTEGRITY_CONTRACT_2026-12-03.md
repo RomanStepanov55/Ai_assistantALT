@@ -20,7 +20,7 @@ C05 does not make recovery more permissive. It makes the trust boundary explicit
 3. **Fail closed:** unknown schema, invalid hash chain, missing required data, contradictory markers, malformed values, stale proposal or incomplete bounded scan cannot be classified CLEAN.
 4. **One validator/policy:** all entry points delegate to one canonical integrity validator and one finding policy.
 5. **Inspection is read-only:** no operation finalization, state mutation or event append occurs during inspection or preview. A separate policy-gated bookkeeping finalization is an explicit exception to operator-confirmed mutation, never part of inspection; it has its own durable event and result.
-6. **Explicit mutation:** only a typed, previewed, confirmed resolution can append a decision or perform permitted bookkeeping.
+6. **Explicit mutation:** operator-directed resolutions require a typed, previewed and confirmed request. Deterministic APPLIED bookkeeping finalization is the narrowly defined exception: it may run only as a separate internal policy-gated mutation after complete inspection proves every invariant, and it must append its own durable operation/event. Neither path may execute external work.
 7. **Append-only history:** operator decisions are new events; the records that caused the incident are never deleted or rewritten.
 8. **Idempotency:** retrying the same confirmation cannot create a second logical decision.
 9. **Snapshot identity:** all inputs and findings bind to the same cycle ID, checkpoint generation/revision and journal head.
@@ -279,7 +279,7 @@ Exact mapping of every emitted finding code to this table is a mandatory pre-imp
 ## 10. Preview/confirm protocol
 
 A proposal must bind:
-- proposal ID and unique idempotency key scoped by (cycle_id, proposal_id); a key observed in another cycle must never return or mutate that other cycle's decision;
+- proposal ID unique within the cycle and idempotency key unique within the cycle (database uniqueness on `(cycle_id, idempotency_key)`); a key observed in another cycle must never return or mutate that other cycle's decision;
 - an immutable server-derived normalized request; client-supplied write sets/event lists are never authoritative;
 - cycle ID;
 - checkpoint generation and revision;

@@ -183,3 +183,13 @@ C05-SRC-27 records a further implementation hazard: the existing scheduler call 
 ## 12. Scheduler configuration immutability
 
 C05-SRC-28 records that `AgentScheduler.max_parallel` and `AgentScheduler.budget` are currently public, directly rebindable attributes. The scheduler mutex does not protect direct assignment to either attribute; a caller could change the slot guard or swap the BudgetManager object after its identity has been captured. The contract now requires read-only/immutable scheduler configuration for C05, or explicit lock-aware reconfiguration unavailable during a compensation lease. T57 adds direct assignment, reference-swap and task-spec digest stability tests. No runtime/test source changed; C05 remains NOT FROZEN.
+
+
+## 13. Outer operation lease and locked preconditions
+
+C05-SRC-29/30 were added after tracing the real `CycleRuntime.ingest_result()` call path:
+
+- `_run()` writes the outer `operation_prepared` record before it invokes the mutation callback. Acquiring owner locks only inside `ingest_agent_result()` is too late and violates the required owner→SQLite lock order. The lease must start before `_run()` and remain held through inner result markers, owner mutations, outer checkpoint persistence and outer commit/abort. T58 tests the complete ordering.
+- Result ingestion performs several independent preflight reads. C05 must revalidate all acceptance preconditions from canonical snapshots while the same owner lease is held, before the inner prepare or any mutation. Pre-lock checks cannot authorize a result. T59 injects competing changes and requires a zero-mutation refusal.
+
+These are source-confirmed integration facts and design gaps; no runtime code was changed and no concurrency exploit was reproduced. C05 remains NOT FROZEN.

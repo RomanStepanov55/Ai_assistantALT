@@ -10,7 +10,7 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-purple.svg)](LICENSE)
 [![Python: 3.10+](https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12%20%7C%203.13-blue.svg)](https://www.python.org/)
 [![GUI: PyQt6 WebEngine](https://img.shields.io/badge/3D-PyQt6%20%2F%20Three.js-green.svg)](https://threejs.org/)
-[![Tests: Passing](https://img.shields.io/badge/tests-292%20passed-brightgreen.svg)](tests/)
+[![ACA2 tests](https://github.com/RomanStepanov55/Ai_assistantALT/actions/workflows/aca2-tests.yml/badge.svg?branch=brain-v2)](https://github.com/RomanStepanov55/Ai_assistantALT/actions/workflows/aca2-tests.yml)
 
 ---
 
@@ -138,12 +138,14 @@ Alontito_MCP.bat        → MCP-сервер (stdio) для внешних ИИ
 
 ## 🧪 Тестирование
 
+Установите зависимости приложения и тестовый инструмент:
+
 ```bash
-python -m unittest tests.test_no_roblox tests.test_alontito tests.test_model tests.test_agent tests.test_automations_inbox tests.test_pult tests.test_pc_actions tests.test_pet_logic tests.test_teacher_generate tests.test_selfdev tests.test_neuro_lab tests.test_task_planner tests.test_resource_governor tests.test_voice_chat tests.test_experience_memory tests.test_learning_engine tests.test_omni_link tests.test_omni_opus5 tests.test_cognition tests.test_autonomy tests.test_consolidation tests.test_skill_synthesis
+python -m pip install -r requirements-dev.txt
+python -m pytest tests/ -x -q
 ```
 
-Полный набор — 292 теста, зелёный; список совпадает с командой выше (не `unittest discover`:
-есть тесты, меняющие рабочие файлы и требующие изоляции).
+Pytest — канонический способ запуска полного набора. Исторические числа тестов не считаются текущим результатом: ориентируйтесь на фактический вывод локального запуска и CI для ветки `brain-v2`.
 
 ## 📄 Лицензия
 

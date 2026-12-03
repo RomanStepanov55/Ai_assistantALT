@@ -1,0 +1,161 @@
+# ACA 2.0 — C05 Adversarial Test Implementation Plan
+
+Date: 2026-12-03  
+Branch: `brain-v2`  
+Status: **TEST PLAN ONLY — NOT IMPLEMENTED**  
+Parent: [C05 Recovery Integrity Contract](ACA2_C05_RECOVERY_INTEGRITY_CONTRACT_2026-12-03.md)
+
+## 1. Purpose
+
+Translate the 30-case C05 acceptance matrix into an implementation-ready pytest structure. This plan is intentionally separate from runtime implementation. It can be independently reviewed before code changes begin.
+
+Baseline: GitHub Actions run 3 passed **672 tests in 13.65s** on Python 3.12.16. Preserve that baseline and add the C05 tests; do not delete or weaken existing coverage.
+
+## 2. Proposed test-file ownership
+
+These are proposed new test modules, not existing APIs:
+
+| Proposed test module | Contract cases | Primary responsibility |
+|---|---|---|
+| `tests/test_operation_journal_integrity.py` | T01–T05 | Operation row ↔ journal binding, request hash, kind, result digest, marker cardinality/order |
+| `tests/test_result_commit_state_machine.py` | T06–T09, T25–T30 | Compensation state machine, retry parity, scheduler partial mutation, outer/inner protocol linkage |
+| `tests/test_evidence_journal_integrity.py` | T10–T11 | Evidence row ↔ marker checksum/status chain |
+| `tests/test_checkpoint_integrity.py` | T12–T14 | Legacy/runtime parity, anchor binding, strict schema/generation/revision |
+| `tests/test_runtime_recovery_fail_closed.py` | T15–T18 | Malformed statuses/types, multi-finalization protocol, snapshot identity |
+| `tests/test_reconciliation_proposals.py` | T19–T21 | Preview staleness, idempotency, concurrent confirmation, crash boundaries |
+| `tests/test_recovery_no_external_replay.py` | T22 | Repeated inspection/recovery never invokes workers/tools/network callbacks |
+| `tests/test_claim_truth_separation.py` | T23 | Execution bookkeeping never promotes unsupported claims |
+| `tests/test_recovery_scan_limits.py` | T24 | Bounded scan returns INCOMPLETE, never CLEAN |
+
+## 3. Existing modules to extend
+
+| Existing module | Add coverage |
+|---|---|
+| `tests/test_recovery_audit.py` | Replace fake-only clean-path confidence with real temporary `LocalEventStore` integration; mismatched operation/evidence rows must block readiness; wrong cycle/revision identity must block |
+| `tests/test_recovery_manager.py` | Compatibility adapter parity with canonical inspector; malformed operation envelope and compensation outcomes |
+| `tests/test_journal_commit_inspector.py` | Ensure any retained adapter reports exactly the same canonical result-commit findings |
+| `tests/test_result_ingestion_compensation.py` | Inject a scheduler finish that mutates then raises; assert state-only rollback is not classified as full compensation |
+| `tests/test_runtime_adversarial.py` | Malformed dispatch/result status values and exception-to-finding behavior |
+| `tests/test_runtime_durability.py` | Row-only request/result/evidence/checkpoint mutation; cross-process durable invariants |
+| `tests/test_runtime_reconciliation.py` | Cross-owner identity and checkpoint/scheduler/evidence parity |
+| `tests/test_cycle_runtime.py` | Two or more APPLIED finalization candidates produce exactly one `decide` step |
+| `tests/test_local_event_store.py` | Store-level strict validation and anchor/checksum regression tests |
+
+## 4. Fixture design
+
+Use real temporary SQLite files for every persistence-integrity test. Avoid a FakeStore for end-to-end claims.
+
+### 4.1 Common fixtures
+
+- `tmp_path`-backed `LocalEventStore` with deterministic close/reopen helpers.
+- One valid cycle checkpoint with stable cycle ID, task spec, dispatch record, started assignment and known revision.
+- One valid scheduler snapshot matching that state.
+- Helpers that create operation prepare/apply/commit sequences through public store APIs.
+- Helpers that create result-commit envelopes through the actual ingestion boundary and journal bridge.
+- Helpers that create one evidence record and multiple allowed status transitions.
+- A deterministic clock or explicit timestamps where ordering is under test.
+- A worker/tool spy whose call counter must remain zero throughout recovery tests.
+
+### 4.2 Raw-database mutation discipline
+
+For table/journal mismatch tests:
+1. create a valid baseline through public APIs;
+2. close/reopen the store if necessary;
+3. mutate exactly one durable row field through the SQLite connection;
+4. leave the journal untouched unless the test explicitly mutates a marker;
+5. assert the canonical inspection returns the expected typed finding;
+6. assert no write, worker call, external action or silent repair occurred.
+
+Do not use a mutation helper that also rewrites the journal unless the test is specifically validating a coordinated tamper scenario.
+
+### 4.3 Process/crash fixtures
+
+Reuse the existing runtime child-process harness patterns where practical. For each crash boundary, child process must exit without cleanup after the injected point. Parent reopens the same database and inspects it. Assert all-or-nothing transaction semantics and no external callback replay.
+
+## 5. Detailed case mapping
+
+### 5.1 Operation journal — `test_operation_journal_integrity.py`
+
+- T01: change `operations.request` only; expected REQUEST_HASH_MISMATCH.
+- T02: change row kind/hash or prepare marker kind/hash only; expected MARKER_IDENTITY_MISMATCH.
+- T03: alter stored result without matching applied/terminal result digest; expected RESULT_DIGEST_MISMATCH.
+- T04: make applied/committed/aborted marker kind differ from row; expected MARKER_KIND_MISMATCH.
+- T05: missing, duplicate, orphan, out-of-order or terminal-without-prepare marker; expected blocker/refusal.
+
+Each case should assert the finding code, affected op_id, relevant sequence references and non-clean classification.
+
+### 5.2 Result commit — `test_result_commit_state_machine.py`
+
+- T06: strict compensated abort followed by a new local ingestion attempt with a new op_id and same verified result digest; accepted only if task/agent/state checks pass.
+- T07: compensation false/missing/null/string/list/dict followed by retry; expected UNRESOLVED_ABORT and retry refusal.
+- T08: commit then another prepare; expected DUPLICATE_TERMINAL.
+- T09: run the same event sequence through every compatibility inspector; canonical findings must be identical.
+- T25/T30: monkeypatch scheduler.finish to call the real finish (mutating status/outcome) and then raise. State receipt rollback alone must not produce compensation success; outer operation remains unresolved.
+- T26: mismatched task_id, agent_id, op_id, request hash or result digest between inner envelope and outer operation; expected RESULT_ENVELOPE_OPERATION_MISMATCH.
+- T28: outer operation outcome and inner envelope disagree; expected CROSS_PROTOCOL_STATE_MISMATCH.
+- T29: accepted=False plus strict compensated-abort envelope may commit the outer command outcome, but must never classify the task as successful.
+- Additional retry identity test: same old op_id returns cached outcome; new op_id is required for a new local ingestion attempt.
+
+### 5.3 Evidence — `test_evidence_journal_integrity.py`
+
+- T10: mutate evidence payload and matching row checksum while journal remains unchanged; expected EVIDENCE_JOURNAL_ROW_MISMATCH.
+- T11: remove, duplicate, reorder or fork update markers; break previous_checksum, checksum, status_from or status_to; expected EVIDENCE_HISTORY_INVALID.
+- Assert evidence status cannot become SUPPORTED without the existing evidence policy and independent provenance.
+
+### 5.4 Checkpoint — `test_checkpoint_integrity.py`
+
+- T12: make legacy and runtime checkpoint payload/anchor/generation disagree; expected CHECKPOINT_PARITY_MISMATCH.
+- T13: point checkpoint at wrong-cycle event or wrong event hash; expected CHECKPOINT_ANCHOR_MISMATCH.
+- T14: invalid schema version, bool-as-int revision/generation, malformed payload, invalid checksum or missing required extras; expected RECOVERY_REFUSED.
+- Verify there is no silent fallback to a legacy checkpoint when runtime checkpoint is corrupt.
+
+### 5.5 Runtime fail-closed — `test_runtime_recovery_fail_closed.py`
+
+- T15: receipt status missing, null, list, dict, non-string or unknown paired with FAILED scheduler; expected MALFORMED_RESULT_STATUS.
+- T16: dispatch task_id/status values list/dict/null; recover returns typed finding and does not raise.
+- T17: two or more safe APPLIED candidates; exactly one `decide` protocol step.
+- T18: state snapshot cycle ID/revision differs from requested candidate; expected SNAPSHOT_IDENTITY_MISMATCH.
+
+### 5.6 Operator reconciliation — `test_reconciliation_proposals.py`
+
+- T19: preview then change journal head, generation, revision, evidence status, schema or policy; confirm returns STALE_PROPOSAL and writes nothing.
+- T20: same proposal/idempotency key confirmed twice and concurrently by separate processes; exactly one decision event.
+- T21: process termination at each confirmation write boundary; database contains either no decision or one complete decision, never partial decision + row mismatch.
+
+### 5.7 No replay / truth boundary
+
+- T22: invoke inspection, preview, confirm and repeated recovery with a worker spy; worker/tool/network call counter remains zero.
+- T23: create a committed execution receipt whose claims have no supporting evidence; local execution bookkeeping may be recorded, but claim status remains unverified.
+
+### 5.8 Boundedness
+
+- T24: exceed event/row/byte/time scan budget; return INCOMPLETE_SCAN with cursor and never CLEAN. Verify pagination cursor binds to the same journal head.
+
+## 6. Test implementation order
+
+1. Pure operation/result/evidence/checkpoint validators with small table-driven unit tests.
+2. Real-store integration tests for row ↔ journal reconciliation.
+3. RecoveryAudit composition tests with real SQLite stores.
+4. CycleRuntime adapter tests and no-external-replay spy.
+5. Preview/confirm transaction, stale-proposal, idempotency and multiprocess tests.
+6. Crash-boundary tests.
+7. Full existing suite and all new tests in CI.
+
+## 7. Non-negotiable assertions
+
+Every failure-path test should assert:
+- no external work is replayed;
+- no unverified result is marked successful;
+- no claim is promoted from bookkeeping alone;
+- no source row/event is silently deleted or rewritten;
+- a malformed input produces a typed finding rather than an uncaught exception;
+- a partial scan cannot be classified CLEAN;
+- repeated calls are idempotent or explicitly unresolved.
+
+## 8. Handoff to DeepSeek V4.1 Flash
+
+DeepSeek's future task is to adversarially review this test implementation plan after the Grok source/contract review is reconciled. It must not write code or change the repository. It should identify missing fixture states, false-positive test assertions, test cases that accidentally exercise only a mock, and cases where the test itself could invoke external work. Its output is a review report with exact test IDs and suggested amendments.
+
+## 9. Status boundary
+
+No test code for these 30 C05 contract cases has been written. The current 672-test suite is a baseline only. C05 implementation remains blocked on independent review and contract freeze.

@@ -109,3 +109,8 @@ The latest contract explicitly states:
 - compensated result re-ingestion uses a new outer op_id and the same verified durable result digest;
 - reuse of the prior committed op_id returns cached outcome;
 - worker/external work is never replayed.
+
+
+## 10. C05 test implementation plan
+
+[Open the C05 adversarial test implementation plan](ACA2_C05_TEST_IMPLEMENTATION_PLAN_2026-12-03.md). It maps the contract's 30 cases to proposed pytest modules, fixtures, raw-database mutation tests, crash/multiprocess scenarios and existing test modules to extend. This plan is not implemented; the existing 672-test suite is only the baseline.

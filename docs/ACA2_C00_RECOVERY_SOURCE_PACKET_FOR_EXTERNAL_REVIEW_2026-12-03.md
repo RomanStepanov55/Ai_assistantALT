@@ -123,3 +123,12 @@ Do not claim a runtime exploit unless an executable reproduction was actually pe
 - C00 remains PARTIAL until repository-wide caller inventory and reproducible test execution are established.
 - The Mission 5 document is a design baseline; the source packet does not turn it into implemented behavior.
 - Do not approve recovery safety based on this packet alone.
+
+
+## 9. Static caller inventory update
+
+The branch-specific scan covers all 157 Python files at the target revision (84 production/source files and 73 test files). Direct production references to the audited recovery/checkpoint/evidence symbols are limited to `brain/cycle_runtime.py`, `brain/journal_integrity.py`, `brain/local_event_store.py`, `brain/recovery_audit.py`, `brain/recovery_manager.py`, `brain/recovery_protocol.py`, and `brain/runtime_reconciliation.py`. No other production Python file matched. Terminal/Pult live entrypoints were included and contain no direct construction/call of either recovery service.
+
+Test-side references are in the runtime harness/child processes and the recovery, checkpoint, journal, durability, and reconciliation test modules. This is a static symbol scan, not proof against dynamic dispatch or non-Python callers.
+
+C00 remains PARTIAL / TEST BASELINE BLOCKED: the source inventory is now complete for the scanned Python symbols, but ChatGPT has not run the suite in a reproducible checkout. No runtime/test code was changed.

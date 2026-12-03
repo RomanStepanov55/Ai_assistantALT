@@ -695,3 +695,8 @@ Removed the obsolete secondary fallback-code label from contract and test-plan w
 ### 2026-12-03 — C05 T01–T53 matrix/plan parity
 
 A document-level ID audit found T27 missing from the detailed test plan and T49–T53 missing from the contract's formal matrix. Added T27's process-interruption-after-prepare fixture and copied T49–T53 into contract §18. Re-scanned both documents: all IDs T01–T53 are present in each. This checks documentation completeness only; no tests were executed and no runtime/test source changed.
+
+
+### 2026-12-03 — T42 final proof-classification parity
+
+Aligned contract and test-plan T42: malformed proof schema, invalid snapshot source or invalid typed revision transition → RECOVERY_REFUSED; missing/unverifiable baseline or live compensation evidence → UNRESOLVED_ABORT / REVIEW_REQUIRED. Contract §18 and test-plan §5.9 now match exactly.

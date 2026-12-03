@@ -7,9 +7,10 @@
 - Public repository: https://github.com/RomanStepanov55/Ai_assistantALT
 - Default branch: `main`
 - **Review branch: `brain-v2`**
-- Review revision: `33298edebbd4d3a48976a9475c3d54c8ec31e750` (current branch HEAD at packet refresh)
+- Grok-reviewed runtime/test snapshot: `d3fb855910cfc1da80188ae08186e8c3f0504ca3`
+- Documentation reconciliation snapshot before this packet refresh: `010ee4dbfc3447f954e8da7dc9295708253fdab5`
 - Branch tree: https://github.com/RomanStepanov55/Ai_assistantALT/tree/brain-v2
-- Commit: https://github.com/RomanStepanov55/Ai_assistantALT/commit/33298edebbd4d3a48976a9475c3d54c8ec31e750
+- Runtime and test files are unchanged from the Grok-reviewed snapshot; subsequent commits are documentation-only. The packet itself is updated in the commit following the documentation snapshot above.
 
 A search limited to `main` is the wrong target. Open the branch-specific links in this packet. The repository is public; no connected-account access is required.
 
@@ -123,10 +124,10 @@ The full suite also passed after the C05 audit/contract updates: [GitHub Actions
 
 ## 12. Independent review result and reconciliation
 
-Grok's branch-specific review returned **ACCEPT WITH CONDITIONS**. The report did not run pytest; the 672-pass result remains the GitHub Actions run cited above, not a local test execution by the reviewer.
+Grok's branch-specific review returned **ACCEPT WITH CONDITIONS**. The report did not run pytest; the 672-pass result remains the GitHub Actions run cited above, not a local test execution by the reviewer. The reviewer separated confirmed source findings from potential risks not reproduced end-to-end.
 
 Read the reconciliation: [C05 Grok Review Reconciliation](ACA2_C05_GROK_REVIEW_RECONCILIATION_2026-12-03.md).
 
-The corrected contract now rejects historical standalone boolean compensation flags, requires versioned per-owner proof, specifies the outer/inner protocol matrix, hardens transactional proposal confirmation, prevents operator acknowledgement from asserting external truth, and expands the matrix to T01–T40. C05 remains design-only and is not frozen. No runtime or C05 test code has changed.
+The corrected contract now rejects historical standalone boolean compensation flags, requires versioned per-owner proof, specifies the full outer/inner protocol matrix, hardens transactional proposal confirmation, prevents operator acknowledgement from asserting external truth, corrects T08 to DUPLICATE_PREPARE, and expands the matrix to T01–T40. The source audit also records SRC-20–22 for reason-string finalization parsing, shared legacy envelope-key namespace, and unknown event types under a valid hash chain. C05 remains design-only and is not frozen. No runtime or C05 test code has changed.
 
 The current review target is this exact branch HEAD. If any later commit is pushed, reviewers must refresh the branch HEAD and compare the relevant runtime/test files before issuing a final verdict.

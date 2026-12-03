@@ -557,3 +557,12 @@ This ledger records project work cycles as concise decision/outcome/change summa
 
 - RecoveryManager replays only the explicit local-state allowlist. Operation and evidence markers are metadata; unknown events fail closed with ReplayError.
 - Existing tests cover rejection of execute_external and reconciliation for an EXECUTING checkpoint. Source-level confirmation only; no tests run by ChatGPT.
+
+
+### 2026-12-03 — C00 recovery/persistence source pass
+
+Inspected the current `brain-v2` implementations of `RecoveryManager`, `CycleRuntime.recover()`, `LocalEventStore`, `verify_operation_journal()`, both result-commit inspectors, `RecoveryAudit`, evidence persistence/retrieval, and the corresponding test fixtures.
+
+New report sections 3N–3R document: compensation/abort policy disagreement; operation request identity not bound to journal markers; RecoveryAudit omission of operation/evidence verifiers; evidence row/journal history not cross-validated; duplicate terminal protocol decision steps for multiple finalization candidates. Positive findings include atomic transaction pairing on writes and no external work replay in the inspected recovery readers.
+
+C00 remains PARTIAL. No runtime source or test code changed; no tests run by ChatGPT.

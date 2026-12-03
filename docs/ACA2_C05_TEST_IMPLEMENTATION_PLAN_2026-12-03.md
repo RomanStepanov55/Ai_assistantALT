@@ -178,11 +178,11 @@ Every test uses a real temporary SQLite file, closes/reopens where indicated, an
 | T41 | `tests/test_journal_commit_inspector.py`, `tests/test_result_commit_state_machine.py` | `brain/journal_commit_inspector.py`, canonical result-commit state machine |
 | T43–T45 | `tests/test_result_commit_state_machine.py` | `brain/cycle_runtime.py`, `brain/result_ingestion.py`, C05 `external_outcome_status` policy |
 | T46 | `tests/test_cycle_runtime.py`, `tests/test_reconciliation_proposals.py` | proposed policy-gated finalizer and checkpoint/journal snapshot barrier |
-| T49 | `tests/test_result_commit_state_machine.py` | `brain/result_ingestion.py`, `brain/cycle_runtime.py`, `brain/local_event_store.py`; prepare-time baseline and live owner snapshot APIs |
+| T49 | `tests/test_result_commit_state_machine.py` | `brain/result_ingestion.py`, `brain/cycle_runtime.py`, `brain/local_event_store.py`, `brain/cognitive_state_manager.py`, `brain/task_orchestrator.py`; adapter mutex coverage, cycle_state update_state receipts, scheduler snapshot/restore_from_snapshot, owner-specific proof schema |
 | T50 | `tests/test_cycle_runtime.py`, `tests/test_recovery_audit.py` | cycle aggregate classifier, open-operation enumeration and partial-finalization outcome |
 | T51 | `tests/test_cycle_runtime.py`, `tests/test_operation_journal_integrity.py` | kind-aware automatic finalizer; ingest_result-only accepted predicate |
 | T52 | `tests/test_recovery_audit.py`, `tests/test_operation_journal_integrity.py` | closed finding-code registry and single canonical finding policy |
-| T53 | `tests/test_reconciliation_proposals.py` | SQLite confirmation transaction and strict UTC epoch-seconds expiry schema |
+| T53 | `tests/test_reconciliation_proposals.py` | SQLite proposal issuance + confirmation transactions, server-side TTL policy, strict UTC epoch-seconds expiry schema |
 
 ## 6. Test implementation order
 

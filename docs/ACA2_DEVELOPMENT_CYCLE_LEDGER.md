@@ -605,3 +605,10 @@ Design only; no C05 runtime code changed. Next: independent review of branch-spe
 Created `docs/ACA2_C05_EXTERNAL_REVIEW_PACKET_2026-12-03.md` with exact public branch/revision, source links, tests, current audit/contract, and verified CI evidence. The packet explains that `main` is the default branch while ACA 2.0 is on `brain-v2`, which explains the previous no-source review.
 
 No C05 runtime code changed. Next: independent review, reconcile findings, freeze policy and test matrix before implementation.
+
+
+### 2026-12-03 — C05 result-ingestion compensation deepening
+
+Additional source review of scheduler finish ordering and the CycleRuntime wrapper found a gap between receipt rollback and aggregate owner compensation. Added C05-SRC-15–18 and updated the contract: scheduler snapshot must be verified/restored after a failed finish; compensation flag must cover every local owner; result-commit envelopes must bind to outer op_id/request/result digest; outer COMMITTED semantics must distinguish a durable rejected command from task success.
+
+Contract acceptance matrix expanded to 30 cases. Design only; no C05 runtime code changed.

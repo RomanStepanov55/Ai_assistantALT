@@ -8,7 +8,7 @@
 - Default branch: `main`
 - **Review branch: `brain-v2`**
 - Latest Grok-reviewed runtime/test snapshot: `8e24cffb3c609056f6e46b9d0fe4488c9303cf97`
-- Exact revised documentation snapshot for this review packet: `d874da334f6ec6d8cfca21ea6b9fb3ac0d528f2c` (the packet update itself follows in the next commit)
+- Exact revised documentation snapshot for this review packet: `9b89394c70e8bee5f7c7d059e86482b2fb751d61` (the packet update itself follows in the next commit)
 - Branch tree: https://github.com/RomanStepanov55/Ai_assistantALT/tree/brain-v2
 - Runtime and test files are unchanged from the reviewed snapshot; all subsequent changes through the documentation snapshot above are documentation-only. The compare from `3cd6ded` through this snapshot contains no changes outside `docs/`.
 
@@ -34,7 +34,8 @@ The C05 audit and contract are design-only. No C05 runtime implementation has be
 | [brain/journal_integrity.py](https://github.com/RomanStepanov55/Ai_assistantALT/blob/brain-v2/brain/journal_integrity.py#L1) | Operation row/journal reconciliation and result-commit retry semantics |
 | [brain/journal_commit_inspector.py](https://github.com/RomanStepanov55/Ai_assistantALT/blob/brain-v2/brain/journal_commit_inspector.py#L1) | Separate result-commit state machine and retry disagreement |
 | [brain/result_ingestion.py](https://github.com/RomanStepanov55/Ai_assistantALT/blob/brain-v2/brain/result_ingestion.py#L1) | Receipt update, scheduler finish, rollback and compensation flag |
-| [brain/task_orchestrator.py](https://github.com/RomanStepanov55/Ai_assistantALT/blob/brain-v2/brain/task_orchestrator.py#L200) | Scheduler finish mutation order |
+| [brain/task_orchestrator.py](https://github.com/RomanStepanov55/Ai_assistantALT/blob/brain-v2/brain/task_orchestrator.py#L200) | Scheduler finish mutation order, allocator state, budget reference and lock coverage |
+| [brain/budget_manager.py](https://github.com/RomanStepanov55/Ai_assistantALT/blob/brain-v2/brain/budget_manager.py#L1) | Independent budget mutation/read APIs, mutable usage and limits binding |
 | [brain/runtime_reconciliation.py](https://github.com/RomanStepanov55/Ai_assistantALT/blob/brain-v2/brain/runtime_reconciliation.py#L1) | Durable checkpoint/evidence reconciliation |
 | [brain/evidence_store.py](https://github.com/RomanStepanov55/Ai_assistantALT/blob/brain-v2/brain/evidence_store.py#L1) | Evidence status-transition policy |
 | [brain/contracts.py](https://github.com/RomanStepanov55/Ai_assistantALT/blob/brain-v2/brain/contracts.py#L90) | Checkpoint and evidence contract validation |
@@ -149,7 +150,7 @@ The detailed plan updates T28, T42, T49, T52 and T53 and maps T49/T53 to their a
 
 ## 13. Required decision for this review
 
-Re-review the exact documentation snapshot `6ed7bcd20feee056bb6054fb5662ade137b43380` and source files `brain/cognitive_state_manager.py`, `brain/task_orchestrator.py`, and `brain/result_ingestion.py`. Do not modify the repository or implement code. In particular:
+Re-review the exact documentation snapshot `9b89394c70e8bee5f7c7d059e86482b2fb751d61` and source files `brain/cognitive_state_manager.py`, `brain/task_orchestrator.py`, and `brain/result_ingestion.py`. Do not modify the repository or implement code. In particular:
 1. Confirm or reject the owner-specific cycle_state revision rule and the exclusion of runtime revision from its content digest.
 2. Confirm whether the proposed versioned compensation_snapshot()/restore_compensation_snapshot() API captures all scheduler state, especially `_counter` and `_assignment_ids`; review the released-highest-ID scenario and identify any other omitted future-behavior state. Verify that full before/after owner snapshot payloads are durably bound to prepare/abort markers without allowing post-reopen reconstruction to create proof.
 3. Assess whether the proposed per-owner mutex boundary can actually cover every mutation path; identify any bypass or lock-order/deadlock issue.
@@ -161,3 +162,32 @@ Re-review the exact documentation snapshot `6ed7bcd20feee056bb6054fb5662ade137b4
 Report each remaining issue with severity, classification, exact section/source, concrete scenario, why the current rule is insufficient, and minimal correction. Distinguish contract gaps, current source facts, test gaps and potential risks. Do not claim tests passed. Finish with one verdict: ACCEPT / ACCEPT WITH CONDITIONS / REJECT. C05 remains NOT FROZEN until this independent review accepts the contract.
 
 `main` remains untouched.
+
+
+## 14. Fifth review target — complete owner/dependency lock closure
+
+The exact documentation target for this review is commit 9b89394c70e8bee5f7c7d059e86482b2fb751d61 on brain-v2. Since the prior reviewed runtime/test snapshot 8e24cffb3c609056f6e46b9d0fe4488c9303cf97, the intervening changes are documentation-only. The current review packet update itself follows the target snapshot.
+
+Two additional source-level conditions are now recorded as C05-SRC-25 and C05-SRC-26, and the formal matrix/test plan is extended to T01–T55:
+
+1. **C05-SRC-25 — CognitiveStateManager lock closure.** The current manager exposes five mutators: update_state, set_step_lists, set_evidence_ids, transition and replace_budget_snapshot. Its observation surfaces are status, revision, checkpoint and snapshot. Confirm the contract requires one shared cycle_state mutex across every listed method, not merely update_state call receipts; verify the test plan T54 exercises concurrent attempts on each surface and prevents mixed snapshots or unreceipted revision changes.
+2. **C05-SRC-26 — BudgetManager lock closure.** The current BudgetManager exposes consume/refund mutations, read APIs remaining/check/snapshot, a public mutable usage dataclass and rebindable limits attribute. Direct calls bypass the scheduler mutex. Confirm the proposed dedicated budget mutex serializes all APIs, external mutable references/rebinding are prevented, scheduler budget-object identity and full limits/usage snapshot remain unchanged, and the global order cycle_state → scheduler → budget → SQLite is deadlock-safe. Verify T55 covers direct concurrent calls, mutation bypasses, and lock-order stress.
+
+Re-read the exact source at the branch:
+- brain/cognitive_state_manager.py
+- brain/task_orchestrator.py
+- brain/budget_manager.py
+- brain/result_ingestion.py
+
+Required review:
+- Is the complete public mutation/read surface enumerated for both state and scheduler owners?
+- Is BudgetManager correctly treated as a separately locked dependency rather than implicitly protected by scheduler lock?
+- Does the public mutable BudgetUsage/limits surface require stronger encapsulation than the current wording specifies?
+- Can any caller mutate or rebind scheduler.max_parallel or scheduler.budget without the scheduler lock?
+- Is the fixed lock order compatible with AgentScheduler.assign() calling BudgetManager.check()/consume(), and can any reverse order cause deadlock?
+- Are prepare durability, owner/dependency locks, live post-compensation snapshots and abort append still correctly ordered?
+- Do T49, T54 and T55 have concrete fixtures, exact oracles and correct test ownership?
+- Are all T01–T55 IDs present in both contract and plan, with no stale “53 cases” references?
+- Identify any remaining unprotected state, public attribute or bypass path.
+
+Do not modify code or the repository. Distinguish source facts, contract gaps, test gaps and potential risks. Finish with one verdict: ACCEPT, ACCEPT WITH CONDITIONS or REJECT. C05 remains NOT FROZEN until this independent review accepts the contract.

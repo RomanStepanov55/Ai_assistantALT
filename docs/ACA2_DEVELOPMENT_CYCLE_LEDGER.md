@@ -654,3 +654,8 @@ A focused read of the current branch source confirmed three additional audit gap
 These are mapped to T33, T32 and T34. The contract now has a complete 4×5 outer/inner state matrix and fixes T08 to DUPLICATE_PREPARE. Confirmation rules require a cycle-scoped idempotency key, server-derived write set, expiry validation and transaction-bound post-state classification. `external_outcome_status` cannot be set by operator acknowledgement/ATTACH_EVIDENCE.
 
 No runtime/test implementation changed. C05 remains design-only and not frozen.
+
+
+### 2026-12-03 — C05 T41 duplicate terminal marker
+
+Added source finding SRC-23: `journal_commit_inspector` checks `task not in active` before `task in terminal`, making its ordinary DUPLICATE_TERMINAL branch unreachable after the first terminal. Contract and test plan T41 require duplicate terminal → DUPLICATE_TERMINAL and terminal without prepare → TERMINAL_WITHOUT_PREPARE, with parity across inspectors. C05 acceptance matrix is now T01–T41. Design-only; no runtime/test implementation.

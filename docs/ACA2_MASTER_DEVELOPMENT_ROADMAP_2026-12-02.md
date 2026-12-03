@@ -549,3 +549,8 @@ Source trace confirms `CycleRuntime._run()` writes outer `operation_prepared` be
 ### C05 one-time budget binding compatibility — T60 (2026-12-03)
 
 CycleRuntime currently injects its initial BudgetManager by assigning `scheduler.budget` in its constructor. C05-SRC-31 requires preserving that supported path through a one-time scheduler-lock-protected `bind_budget_once()` API, then making the reference read-only. T60 covers the constructor injection and all post-initialization rebind refusals. Documentation only; no runtime changes.
+
+
+### C05 full runtime nested-lock path — T56 refinement (2026-12-03)
+
+C05-SRC-32 records that `_run()` and `_persist_snapshot()` re-enter owner snapshot/property APIs while the outer ingestion lease is held. T56 now tests full CycleRuntime success and compensation paths under bounded timeouts, not only isolated scheduler/budget methods. Documentation only.

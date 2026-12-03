@@ -133,7 +133,7 @@ Each case should assert the finding code, affected op_id, relevant sequence refe
 
 
 
-### 5.9 Additional adversarial edge cases — T31–T40
+### 5.9 Additional adversarial edge cases — T31–T48
 
 - T31: construct a historical result_commit_aborted marker with compensation_succeeded=true but no versioned per-owner record; after reopen, expect UNRESOLVED_ABORT and no retry/T29 acceptance.
 - T32: create operation and result-envelope identifiers where op_id equals task_id; assert separate key namespaces and that a terminal marker cannot pop or overwrite the unrelated envelope.

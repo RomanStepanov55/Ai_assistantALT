@@ -156,7 +156,7 @@ The result-commit envelope is a sub-protocol of the enclosing `ingest_result` op
 
 A compensation flag proves only that every local owner touched by result ingestion has been verified restored to its pre-operation state. The current implementation restores cycle state but does not restore or compare the scheduler after a failing finish call. `AgentScheduler.finish()` mutates task status/outcome before refreshing blocked dependents, while the durable checkpoint reconstructs scheduler state from cycle dispatch records and stores only max_parallel in extras. A failure after scheduler mutation can therefore leave live scheduler state divergent while the checkpoint contains the rolled-back dispatch state. The flag must be derived from explicit per-owner outcomes, never from matching a word in a reason string. It does not prove external work did not occur.
 
-A retry after a validated compensated abort means only local re-ingestion of the same durable validated result request. It must never rerun the worker or any external action. The enclosing `ingest_result` operation row already stores the full result request; the result-commit envelope must be linked to that operation via `op_id` and canonical request/result digest. If the durable result cannot be recovered and verified, the case remains unresolved and no worker replay is allowed.
+A retry after a validated compensated abort means only local re-ingestion of the same durable validated result request. It must never rerun the worker or any external action. The enclosing `ingest_result` operation row already stores the full result request; the result-commit envelope must be linked to that operation via `op_id` and canonical request/result digest. A new ingestion attempt uses a new outer `op_id`, while preserving the same task/agent identity and result digest; reusing the old committed op_id returns its cached outcome and is not a retry. If the durable result cannot be recovered and verified, the case remains unresolved and no worker replay is allowed.
 
 ### 7.3 Evidence history
 
@@ -352,3 +352,28 @@ C05 may be marked complete only when:
 - documentation distinguishes source-verified guarantees from assumptions and untested limits.
 
 **Current status:** this contract is design-only. No runtime implementation has been changed for C05.
+
+
+## 16. Autonomy and notification policy
+
+C05 must preserve autonomous operation without hiding critical uncertainty.
+
+- A `CLEAN_BOOKKEEPING` inspection requires no operator prompt.
+- A deterministic APPLIED bookkeeping finalization may run automatically only through a dedicated internal mutation step after the complete read-only validator returns no blocking findings and proves the checkpoint/revision/owner invariants. It must not be hidden inside `inspect_cycle()`; it must append its own operation/journal marker and be reported as `BOOKKEEPING_FINALIZED`.
+- `inspect_cycle()` and `preview_resolution()` remain strictly read-only.
+- Non-critical findings may remain in the local review queue with bounded retries/deferral; do not interrupt the user for routine bookkeeping.
+- Critical integrity failures, unresolved external outcomes that block a requested action, stale/contradictory records, or any decision that requires human interpretation may be surfaced for explicit review.
+- No user confirmation is needed for deterministic bookkeeping already proven safe by the policy gate. Human confirmation is required for ambiguous or non-deterministic decisions.
+- An automatic bookkeeping finalization never resumes a worker, retries external work, or marks claims supported.
+
+## 17. Retry identity and idempotency clarification
+
+For a compensated result-ingestion abort:
+- the prior outer operation remains a durable completed/rejected command record;
+- a retry uses a **new** outer `op_id`;
+- the task_id, agent_id and canonical result digest must match the verified durable result being re-ingested;
+- the inner result-commit state machine may open a new attempt only after the previous attempt is strictly COMPENSATED_ABORT;
+- the worker is never invoked again;
+- reuse of the previous committed op_id returns its stored result and cannot create another attempt.
+
+Add tests proving same-op-id replay returns the cached outcome, a new op_id can re-ingest the same result only after strict compensation, and no worker/tool callback is invoked.

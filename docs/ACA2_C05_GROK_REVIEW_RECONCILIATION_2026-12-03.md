@@ -28,7 +28,7 @@ The review accepts the trust-boundary direction and confirms most source finding
 
 ## 3. Additional test cases
 
-The acceptance matrix is extended from T01–T30 to T01–T41. New cases cover:
+The acceptance matrix is extended from T01–T30 to T01–T48. T42–T48 add explicit compensation-owner schema, operation-kind scoping, strict accepted flag, external UNKNOWN boundary, automatic-finalization snapshot CAS, trusted expiry clock and canonical digest parity. New cases cover:
 - T31 historical boolean-only compensation marker;
 - T32 op_id/task_id key collision across envelope families;
 - T33 reason-string substring spoofing for needs_reconciliation/compensation;

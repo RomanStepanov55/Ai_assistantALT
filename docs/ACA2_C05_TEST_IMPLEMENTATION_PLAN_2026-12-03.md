@@ -7,7 +7,7 @@ Parent: [C05 Recovery Integrity Contract](ACA2_C05_RECOVERY_INTEGRITY_CONTRACT_2
 
 ## 1. Purpose
 
-Translate the 53-case C05 acceptance matrix into an implementation-ready pytest structure. This plan is intentionally separate from runtime implementation. It can be independently reviewed before code changes begin.
+Translate the 55-case C05 acceptance matrix into an implementation-ready pytest structure. This plan is intentionally separate from runtime implementation. It can be independently reviewed before code changes begin.
 
 Baseline reference only: GitHub Actions run 3 reported **672 tests in 13.65s** on Python 3.12.16. This is not a result of this plan/review pass. Preserve that baseline and add the C05 tests; do not delete or weaken existing coverage.
 
@@ -18,7 +18,10 @@ These are proposed new test modules, not existing APIs:
 | Proposed test module | Contract cases | Primary responsibility |
 |---|---|---|
 | `tests/test_operation_journal_integrity.py` | T01–T05 | Operation row ↔ journal binding, request hash, kind, result digest, marker cardinality/order |
-| `tests/test_result_commit_state_machine.py` | T06–T09, T25–T30, T42–T45, T49 | Compensation proof schema/owner coverage, retry parity, scheduler partial mutation, ingest_result-only outer/inner protocol linkage and external-truth boundary |
+| `tests/test_result_commit_state_machine.py` | T06–T09, T25–T30, T42–T45, T49, T54–T55 | Compensation proof schema/owner coverage, retry parity, scheduler partial mutation, ingest_result-only outer/inner protocol linkage, owner locks and external-truth boundary |
+| `tests/test_cognitive_state_manager.py` | T54 | Full cycle_state mutex coverage for all public mutators and observation APIs |
+| `tests/test_budget_manager.py` | T55 | Dedicated budget mutex, encapsulated usage/limits, direct concurrent mutation and lock-order checks |
+
 | `tests/test_evidence_journal_integrity.py` | T10–T11 | Evidence row ↔ marker checksum/status chain |
 | `tests/test_checkpoint_integrity.py` | T12–T14 | Legacy/runtime parity, anchor binding, strict schema/generation/revision |
 | `tests/test_runtime_recovery_fail_closed.py` | T15–T18, T50–T51 | Malformed statuses/types, multi-finalization protocol, snapshot identity |
@@ -90,7 +93,8 @@ Each case should assert the finding code, affected op_id, relevant sequence refe
 - T07: compensation false/missing/null/string/list/dict followed by retry; expected UNRESOLVED_ABORT and retry refusal.
 - T08: commit then a new prepare for the same task/envelope identity; expected exactly `DUPLICATE_PREPARE`. DUPLICATE_TERMINAL is for a duplicate terminal marker, not a prepare after terminal.
 - T09: run the same event sequence through every compatibility inspector; canonical findings must be identical.
-- T25/T30: monkeypatch scheduler.finish to call the real finish (mutating status/outcome) and then raise. Assert state receipt rollback alone is insufficient; then close and reopen the same SQLite database, reconstruct the scheduler from the checkpoint, and prove that reconstruction cannot retroactively establish compensation. Missing durable per-owner proof remains UNRESOLVED_ABORT.
+- T25: monkeypatch scheduler.finish to call the real finish (mutating status/outcome) and then raise. Exercise the positive compensation path: restore through the versioned full scheduler API, take a fresh live compensation snapshot, and require exact digest equality before the abort can be classified COMPENSATED_ABORT.
+- T30: repeat the mutation-then-raise scenario but force scheduler restoration to fail or leave a mismatch while cycle-state receipt rollback succeeds. Assert compensation remains UNRESOLVED_ABORT and the outer operation cannot be finalized. Reopen/reconstructing the scheduler must not upgrade the missing live proof.
 - T26: mismatched task_id, agent_id, op_id, request hash or result digest between inner envelope and outer operation; expected RESULT_ENVELOPE_OPERATION_MISMATCH.
 - T27: terminate the process after the durable result-commit prepare marker but before the terminal marker. After reopen, local re-ingestion is permitted only from the same verified durable request with a new outer op_id; assert the worker/tool/network spy remains at zero. If the durable request or its identity/digest cannot be verified, expect UNRESOLVED_ABORT and no retry.
 - T28: enumerate every pair in contract §8.3 and assert exactly the code in §9.1's per-cell oracle table. `MISSING_NONTERMINAL_MARKER` is T05-only and must never appear in T28. Include each PREPARED × absent/PREPARED IN_PROGRESS case, every review cell, every refusal cell, malformed accepted, the legal T29 pair and terminal-prepare reuse; reject every alternative code.
@@ -164,7 +168,7 @@ Each case should assert the finding code, affected op_id, relevant sequence refe
 - T54: while C05 holds the cycle_state lock, concurrently attempt every CognitiveStateManager mutator (update_state, set_step_lists, set_evidence_ids, transition, replace_budget_snapshot) and read API (status, revision, checkpoint, snapshot). Assert each serializes on the same lock, no mutation occurs mid-proof, no mixed snapshot is returned, and only the ingestion adapter's typed update_state receipts contribute to the 0/+2 rule.
 - T55: while C05 holds scheduler then budget locks, concurrently call BudgetManager consume, refund, check, remaining and snapshot; assert they serialize, exact object identity and full limits/usage snapshot remain unchanged, and no external caller can mutate usage through a returned reference or rebind limits/budget without a locked API. Exercise concurrent scheduler.assign() (scheduler→budget order) and direct budget calls; enforce cycle_state → scheduler → budget → SQLite order with a bounded deadlock timeout. Any bypass, mutation or lock-order violation must produce UNRESOLVED_ABORT, never a successful proof.
 
-Every test uses a real temporary SQLite file, closes/reopens where indicated, and asserts no worker/tool/network callback. T25/T30 and T40 must not use a FakeStore for the recovery decision.
+Every test uses a real temporary SQLite file, closes/reopens where indicated, and asserts no worker/tool/network callback. T25, T30 and T40 must not use a FakeStore for the recovery decision.
 
 ### 5.10 Source ownership for T31–T55
 

@@ -141,3 +141,8 @@ The §9.1 map now has a separate row for `INCOMPLETE_SCAN`; the previous combine
 Proposal preview now creates the immutable proposal metadata row and generates `expires_at_utc_epoch_seconds = preview_sqlite_now + SERVER_POLICY_TTL_SECONDS` from one SQLite timestamp in the proposal-store transaction. Client expiry/TTL fields are rejected as `MALFORMED_PROPOSAL_EXPIRY`; they cannot choose or extend the deadline. Confirmation independently obtains one SQLite timestamp inside its `BEGIN IMMEDIATE` transaction and uses `server_now >= expires_at` as stale. T53 tests both issuance and confirmation boundaries.
 
 The detailed plan updates T28, T42, T49, T52 and T53 and maps T49/T53 to the actual source owners/transactions. These are documentation changes only. No runtime or test code changed; no tests were run. C05 remains NOT FROZEN pending independent confirmation that the owner-lock integration is implementable across every mutation path. No owner-specific proof API or mutex is claimed to exist today.
+
+
+### Lock-order clarification
+
+The owner-lock prerequisite now defines a global acquisition order: acquire owner mutexes in the fixed order cycle_state then scheduler, then acquire SQLite transactions. No code path may hold a SQLite transaction while waiting for either owner mutex. This avoids an owner↔database lock-order inversion in the proposed protocol. It does not claim that these mutexes currently exist; implementation must route every relevant owner mutator through them or leave compensation unresolved.

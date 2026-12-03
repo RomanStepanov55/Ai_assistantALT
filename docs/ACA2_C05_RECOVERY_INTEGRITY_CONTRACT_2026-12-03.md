@@ -281,7 +281,7 @@ The cycle classifier must aggregate every operation row and every inner result e
 | False/missing/malformed/legacy compensation flag or missing per-owner proof | Keep unresolved; evidence may be attached for investigation | Never treat as compensated or retryable |
 | Incomplete bounded scan | DEFER_REVIEW only if the case is retained as unresolved | Never classify partial scan CLEAN |
 
-Exact mapping of every emitted finding code to this table is mandatory before implementation. There is one default only: any unknown/unregistered code maps to `RECOVERY_REFUSED`, `blocking=true`, `non_resolvable=true`, with no permitted action. `STOP_AND_REVIEW` is not a classification or fallback code.
+Exact mapping of every emitted finding code to this table is mandatory before implementation. There is one default only: any unknown/unregistered code maps to `RECOVERY_REFUSED`, `blocking=true`, `non_resolvable=true`, with no permitted action. No secondary review-only fallback classification exists.
 
 ### 9.1 Canonical finding-code → classification/resolution map (pre-implementation baseline)
 

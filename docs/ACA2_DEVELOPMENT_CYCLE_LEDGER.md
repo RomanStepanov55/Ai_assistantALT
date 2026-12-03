@@ -573,3 +573,10 @@ C00 remains PARTIAL. No runtime source or test code changed; no tests run by Cha
 Scanned all 157 Python files on `brain-v2` (84 production/source files, 73 test files) for recovery/checkpoint/evidence entry-point symbols. Production references are limited to CycleRuntime, RecoveryManager, RecoveryAudit, LocalEventStore, journal integrity and runtime reconciliation modules; no other production Python file matched the audited symbol set. Terminal/Pult live entrypoints were included and do not instantiate either recovery service.
 
 The recovery source packet was added for external review. C00 remains PARTIAL / TEST BASELINE BLOCKED because no reproducible test suite run was performed by ChatGPT. No runtime/test source changed.
+
+
+### 2026-12-03 — test baseline setup
+
+Added `requirements-dev.txt` and a GitHub Actions workflow restricted to pushes/PRs targeting `brain-v2`. README now uses the canonical pytest command and no longer describes disabled skill synthesis as active. Fixed collection of two event-cursor tests in `tests/test_local_event_store.py` by moving them before the script guard. Runtime behavior unchanged.
+
+Workflow run 3 is pending at `5d4c68ab6e40c1c60f0a437ac1f1297fcb115f09`; no test result claimed yet.

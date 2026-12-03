@@ -1,0 +1,184 @@
+# ACA 2.0 — C05 Source and Policy Audit
+
+Date: 2026-12-03  
+Branch: `brain-v2`  
+Status: **SOURCE AUDIT COMPLETE — CONTRACT DRAFT READY FOR ADVERSARIAL REVIEW**  
+Scope: recovery readers, operation journal, result-commit ingestion, checkpoint/evidence persistence, audit composition, policy boundaries.  
+Implementation: not started in this audit.
+
+## 1. Executive conclusion
+
+The repository has two distinct recovery readers and an audit composer that defaults to the legacy reader. The current runtime reader has stronger checks, but its operation verifier does not bind all mutable operation-row content to the journal. Result-commit abort semantics are inconsistent across modules, and evidence row checksums are not reconciled against the journal history. The read-only audit does not compose the strongest available operation verifier or an evidence-journal verifier, and it does not bind the supplied state/scheduler snapshots to the requested cycle/candidate identity.
+
+The correct response is not a permissive patch to either reader. C05 needs one canonical, read-only integrity inspection and a separate, explicitly authorized reconciliation boundary. Both legacy and current entry points must delegate to the same validation/policy engine during migration. The audit must never be treated as proof of external outcome or permission to resume.
+
+## 2. Source inventory and entry points
+
+All 157 Python files in the target branch were scanned (84 non-test source files and 73 test files). Direct production references to the audited recovery/checkpoint/evidence symbols are limited to:
+
+- `brain/cycle_runtime.py`: runtime checkpoint persistence/read, operation-journal verification, evidence load, `CycleRuntime.recover()`.
+- `brain/journal_integrity.py`: `verify_operation_journal()`.
+- `brain/local_event_store.py`: journal, operation, legacy/runtime checkpoint and evidence storage.
+- `brain/recovery_audit.py`: `audit_recovery_path()`, defaulting to `RecoveryManager`.
+- `brain/recovery_manager.py`: legacy checkpoint reader and event replay.
+- `brain/recovery_protocol.py`: recovery protocol vocabulary/reference.
+- `brain/runtime_reconciliation.py`: runtime checkpoint/evidence reads used by the runtime reconciliation helper.
+
+No other production Python file matched the direct symbol scan. Terminal and Pult live entrypoint modules were included; neither instantiates either recovery service. Test references occur in the runtime harness/child processes and the recovery, journal, checkpoint, durability and reconciliation tests.
+
+The repository's default branch is `main`; the audited ACA 2.0 sources are on `brain-v2`. Reviewers must open branch-specific links.
+
+## 3. Confirmed source findings
+
+### C05-SRC-01 — two recovery authorities remain active
+
+- `brain/recovery_manager.py::RecoveryManager.recover()` loads the legacy `checkpoints` table and replays its state-event allowlist.
+- `brain/cycle_runtime.py::CycleRuntime.recover()` loads `runtime_checkpoints`, invokes `verify_operation_journal()`, validates durable evidence and reconstructs state/scheduler owners.
+- `brain/recovery_audit.py::audit_recovery_path()` defaults to `RecoveryManager()`, not the current runtime recovery validator.
+- The readers consume different checkpoint tables and do not cross-validate their candidate payloads/anchors.
+
+**Policy impact:** no caller should decide recovery readiness using a legacy-only candidate after the canonical verifier exists. Legacy compatibility must delegate to the same validator and policy; it must not remain a second authority.
+
+### C05-SRC-02 — RecoveryAudit omits operation-table and evidence-journal integrity
+
+`audit_recovery_path()` composes:
+1. `RecoveryManager.recover()`;
+2. `inspect_journal_result_commits()`;
+3. `audit_cycle_integrity()` and `reconcile_cycle_snapshot()`.
+
+It does not call `verify_operation_journal()`, does not inspect the operations table against operation markers, and does not reconcile `evidence_records` with `evidence_recorded/evidence_updated` history.
+
+The existing `tests/test_recovery_audit.py` uses a fake store and fake manager; the clean-path fixture has no operation-table or evidence-journal API. It tests composition and input immutability, not the complete durable integrity boundary.
+
+**Policy impact:** a report may omit a durable-record discrepancy. The current field name `ready_for_operator_review` must not be interpreted as clean recovery or resume authorization. Canonical inspection must fail closed if a required verifier/capability/report is absent or malformed.
+
+### C05-SRC-03 — operation request identity and marker payload are not bound to the operation row
+
+`verify_operation_journal()` checks operation IDs, marker counts, required marker sequence positions and selected state/sequence contradictions. It does not:
+- recompute `request_hash(kind, request)` and compare it with the stored row;
+- compare `kind` and `request_hash` in `operation_prepared` with the row;
+- compare `kind` in applied/committed/aborted marker payloads with the row;
+- bind the stored `result` payload to an applied/commit marker digest;
+- validate every serialized request/result field before classification.
+
+**Policy impact:** the event chain authenticates event content, but not independently mutable operation-row content that the verifier never compares. Because `CycleRuntime.recover()` uses row result fields such as revision and `needs_reconciliation` to decide whether an APPLIED operation is eligible for bookkeeping finalization, this binding is part of the trust boundary.
+
+### C05-SRC-04 — result-commit compensation is ignored by downstream readers
+
+`result_ingestion.py` writes `result_commit_aborted` with `compensation_succeeded`. The current ingestion test suite proves that receipt rollback success and failure can occur, but its direct unit tests do not pass a journal bridge and therefore do not test downstream interpretation of the flag.
+
+Both `RecoveryManager.recover()` and `journal_integrity._envelope_issues()` close an aborted result-commit attempt without requiring strict boolean `compensation_succeeded is True`. The flag's explicit failure outcome is therefore not preserved by those readers.
+
+### C05-SRC-05 — result-commit inspectors disagree on retry after abort
+
+- `journal_integrity._envelope_issues()` removes an aborted attempt from the active set and permits another prepare for the same task unless a prior commit occurred.
+- `journal_commit_inspector.inspect_journal_result_commits()` adds every terminal marker, including abort, to a permanent terminal set. It rejects a subsequent prepare even after a successful compensation.
+
+The existing retry-after-abort test exercises `verify_operation_journal()`; it does not assert parity with `inspect_journal_result_commits()` or `RecoveryManager`.
+
+**Required common rule:** only strict `compensation_succeeded is True` closes an aborted attempt as compensated and permits a retry under policy. False, missing, null, string or malformed values remain unresolved. A committed result is terminal and cannot be retried.
+
+### C05-SRC-06 — legacy RecoveryManager performs only shallow envelope accounting
+
+The legacy reader stores open envelope IDs in a dictionary. It does not validate prepare/terminal state transitions, duplicate prepares, or terminal-without-prepare semantics for the general operation envelope. A terminal marker can remove a key without proving a matching, valid prepare. The result-commit inspector catches some result-envelope sequence defects, but the legacy reader itself does not, and RecoveryAudit does not compose the operation-table verifier.
+
+**Policy impact:** legacy candidate reconstruction must not be treated as an integrity audit. It should become a compatibility adapter over canonical findings, not an independent classifier.
+
+### C05-SRC-07 — evidence writes are atomic, but evidence reads do not replay journal history
+
+Positive: `_append_evidence_tx()` writes the evidence row and its `evidence_recorded/evidence_updated` marker in the same SQLite transaction. Updates carry `previous_checksum`, new `checksum`, and status transition fields.
+
+Gap: `load_evidence()` validates strict JSON, row identity and the checksum stored beside the row. It does not verify:
+- exactly one initial `evidence_recorded` marker for each row;
+- `recorded_seq` equals that marker's sequence;
+- initial marker checksum equals the initial row checksum;
+- ordered update markers form a continuous `previous_checksum → checksum` chain;
+- status_from/status_to match the prior and next payloads and allowed transition policy;
+- final marker checksum/status match the current row;
+- no orphan, duplicate or missing marker exists.
+
+A coordinated row payload+checksum edit that leaves the journal unchanged is not detected by the row-local checksum check.
+
+### C05-SRC-08 — legacy and runtime checkpoint readers are not parity-checked
+
+Positive: the current default writer stores evidence, legacy checkpoint, and runtime checkpoint inside one SQLite transaction. The runtime checkpoint has a checksum and generation CAS.
+
+Gap: the legacy reader validates its event anchor but not the legacy payload itself; the runtime reader validates payload checksum and same-cycle anchor sequence but does not compare the legacy row. The two readers can therefore produce different candidates after table corruption, manual repair, or a writer using `legacy_checkpoint=False`.
+
+**Policy impact:** during migration, either cross-check both formats or stop using the legacy format. After migration, there must be one canonical checkpoint representation.
+
+### C05-SRC-09 — runtime checkpoint anchor does not bind the anchor event hash
+
+The runtime checkpoint checksum covers `journal_seq` and payload, and the loader checks that the referenced sequence exists and belongs to the same cycle. Unlike the legacy checkpoint row, the runtime checkpoint row does not store the corresponding `event_hash` for direct comparison.
+
+This is a row-to-journal binding gap for accidental/partial corruption. It is not a cryptographic defense against a writer who can modify SQLite and recompute all unkeyed hashes/checksums; the local database has no keyed authenticity layer.
+
+### C05-SRC-10 — malformed result status is coerced into FAILED
+
+`result_commit_inspector.inspect_result_commit()` derives expected scheduler status using `str(receipt.get("status", "")).casefold()`. Missing, non-string, or unknown status values become ordinary failure. `CycleRuntime._validate_snapshot()` uses the same coercion pattern.
+
+A malformed receipt can therefore agree with a FAILED scheduler record instead of producing an explicit malformed/unknown-status finding. Recovery must validate the serialized record independently of normal `AgentResult` construction.
+
+### C05-SRC-11 — malformed dispatch fields can escape as validator exceptions
+
+`CycleRuntime._validate_snapshot()` performs set membership/lookups for serialized dispatch `task_id` and `status` before fully validating their types. Unhashable values such as list/dict can raise `TypeError`. The validator is called outside a complete fail-closed exception boundary in `CycleRuntime.recover()`.
+
+The required outcome is a typed malformed-data finding and a non-clean recovery report, not an uncaught exception.
+
+### C05-SRC-12 — recovery protocol can emit multiple decide steps
+
+`recovery_protocol.STEPS` declares each protocol step name exactly once. `CycleRuntime.recover()` emits `decide/FINALIZED` inside the loop over APPLIED finalization candidates. Two or more candidates can therefore emit duplicate `decide` entries. Existing tests cover one candidate, not multiple candidates.
+
+### C05-SRC-13 — RecoveryAudit does not bind supplied snapshots to the requested cycle/candidate
+
+`audit_recovery_path(state_snapshot, scheduler_snapshot, journal_store, cycle_id=...)` uses `cycle_id` for the journal candidate but does not explicitly verify that the supplied `state_snapshot.checkpoint.cycle_id` equals it or that the supplied state snapshot is the same checkpoint/revision represented by the recovery candidate. The tests' synthetic snapshots omit cycle identity entirely.
+
+**Policy impact:** the report must bind every input to one cycle ID, checkpoint generation/revision and journal anchor before combining findings. Otherwise diagnostics from different snapshots can be accidentally composed.
+
+### C05-SRC-14 — result receipt and scheduler success are execution bookkeeping, not claim truth
+
+`ingest_agent_result()` explicitly documents that scheduler success reflects protocol execution status, not truth/claim verification. `result_commit_inspector` only compares receipt-derived execution status with scheduler terminal status.
+
+**Policy impact:** no recovery state, receipt, scheduler status, operation commit or operator acknowledgement may promote a claim to supported truth. Claim truth requires independent evidence validation and provenance.
+
+## 4. Positive properties confirmed
+
+- Operation prepare/apply/commit/abort marker and operation-row updates are paired transactionally.
+- Evidence marker and evidence-row updates are paired transactionally.
+- The current default runtime writer writes evidence, legacy checkpoint and runtime checkpoint in one transaction.
+- SQLite is configured for WAL and `synchronous=FULL`; source comments correctly avoid claiming hardware/power-loss guarantees.
+- The legacy reader has an explicit local-state replay allowlist and rejects unknown event types. The inspected recovery readers do not invoke workers, tools, network actions or external side effects.
+- Current runtime recovery can finalize an already-APPLIED operation as bookkeeping when its checks pass. This does not establish that an external action occurred.
+- Full test baseline currently passes: GitHub Actions run 3, 672 passed in 13.65s. This is regression evidence for existing tests, not coverage of all findings above.
+
+## 5. Policy decisions required before implementation
+
+1. **One validator, one policy engine.** Do not patch RecoveryManager and CycleRuntime independently. Define a canonical read-only inspection engine and make all entry points delegate to it.
+2. **Inspection is not mutation.** `inspect_cycle` and `preview_resolution` must be read-only. Confirmed decisions go through a separate transaction boundary.
+3. **No external replay.** No recovery path may call workers/tools/network actions or automatically retry external work.
+4. **No inferred external truth.** Local operation/receipt/scheduler records describe local bookkeeping only.
+5. **Strict compensation semantics.** An aborted result attempt is retryable only with strict `compensation_succeeded is True`; otherwise it remains unresolved.
+6. **Evidence history is journal-bound.** The evidence table is a materialized view; the append-only journal must validate its provenance chain.
+7. **Checkpoint migration is explicit.** Runtime checkpoint becomes canonical; legacy checkpoint is cross-checked while compatibility remains, then retired only after adapter coverage.
+8. **Malformed data fails closed.** Missing/unknown schema, wrong types, malformed status, unknown event, duplicate keys, checksum mismatch or incomplete bounded scan cannot produce CLEAN.
+9. **One terminal protocol step.** Aggregate all bookkeeping outcomes before emitting a single `decide` step.
+10. **Audit inputs share identity.** Candidate, state snapshot, scheduler snapshot, evidence, cycle ID, generation and journal head must be bound to the same durable view.
+11. **Unkeyed hashes have a limited threat model.** They detect inconsistency/accidental corruption, not a malicious actor with write access to SQLite who can recompute all hashes.
+12. **Bounded work.** If the journal/event/evidence scan exceeds configured limits, return INCOMPLETE; never silently truncate and report CLEAN.
+
+## 6. C05 implementation gate
+
+No runtime code changes in this audit. Before implementation:
+- freeze the finding taxonomy and resolution policy matrix;
+- freeze the typed inspection/proposal/confirmation contracts;
+- specify the one shared operation/result-commit/evidence/checkpoint validators;
+- map each current reader to the canonical engine and define a compatibility/deprecation path;
+- add adversarial tests for every source finding;
+- preserve the 672-test baseline and run the complete suite after each implementation slice.
+
+## 7. References
+
+- [Mission 5 design baseline](ACA2_MISSION_5_OPERATOR_RECONCILIATION_DESIGN_2026-12-02.md)
+- [C00 source audit](ACA2_C00_SOURCE_AUDIT_WORKING_REPORT_2026-12-02.md)
+- [C00 branch-specific review packet](ACA2_C00_RECOVERY_SOURCE_PACKET_FOR_EXTERNAL_REVIEW_2026-12-03.md)
+- [C05 recovery integrity contract](ACA2_C05_RECOVERY_INTEGRITY_CONTRACT_2026-12-03.md) — to be authored from this audit.

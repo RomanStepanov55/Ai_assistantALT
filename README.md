@@ -115,7 +115,7 @@ Alontito_MCP.bat        → MCP-сервер (stdio) для внешних ИИ
 
 Свободный текст — разговор с агентом (навыки или мозг). Команды:
 `/memory [слово]`, `/skills`, `/journal [n]`, `/learn`, `/autonomy`,
-`/autonomy synth <имя> <задача>`, `/safety`, `/mcp`,
+`/safety`, `/mcp`,
 `/3d [on|off|play …|scale …]`, `/omni`, `/info`, `/github`,
 `/support`, `/theme`, `/quit`.
 

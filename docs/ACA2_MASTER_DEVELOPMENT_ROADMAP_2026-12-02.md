@@ -421,3 +421,10 @@ A deeper review of `AgentScheduler.finish()`, `ingest_agent_result()` and `Cycle
 - outer operation COMMITTED can represent a durably recorded rejected command, so outer operation state and inner result envelope need an explicit cross-protocol matrix.
 
 The contract now has 30 adversarial cases and requires pre/post scheduler snapshot verification, strict aggregate compensation, outer/inner operation linkage, and local-only result re-ingestion. No runtime code changed.
+
+
+### C05 contract refinement — autonomous finalization and retry identity (2026-12-03)
+
+The contract now explicitly preserves the autonomy requirement: clean inspection is silent; deterministic bookkeeping finalization may run through a separate internal mutation gate after complete validation; only critical/ambiguous findings require owner review. Inspection and preview remain read-only.
+
+A compensated result-ingestion retry now requires a new outer op_id, the same verified task/agent/result digest, strict compensated-abort state, and local-only re-ingestion. Reusing the prior committed op_id returns its cached outcome. The worker is never invoked again.

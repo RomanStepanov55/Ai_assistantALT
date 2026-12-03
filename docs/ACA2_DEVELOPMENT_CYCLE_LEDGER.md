@@ -675,3 +675,8 @@ Contract §7.2 now binds compensation proof to validator-computed live owner bas
 Other corrections: §11 removes the `unless` exception and C05 always returns external outcome UNKNOWN; §6.3/§8.7 define cycle aggregation so IN_PROGRESS, review/refusal, finalization candidates and partial batches block CLEAN; §16 makes `accepted` strict-true only for ingest_result and absent for non-ingest; §9.1 has one RECOVERY_REFUSED default and disjoint cross-protocol review/refusal codes; §10 uses one SQLite UTC epoch-seconds timestamp and a strict integer expiry.
 
 Test plan expanded from T01–T48 to T01–T53: T49 proof self-certification, T50 cycle aggregation/partial finalization, T51 kind-aware finalization, T52 closed finding-code registry, T53 strict SQLite expiry. Documentation-only. Runtime and test code unchanged; no tests run for these changes. C05 remains NOT FROZEN; `main` untouched.
+
+
+### 2026-12-03 — T28 finding-code oracle consistency
+
+A final cross-check caught T28 still using `CROSS_PROTOCOL_STATE_MISMATCH` as a blanket code for the entire matrix. Corrected contract and plan: terminal contradictions use refusal-only `CROSS_PROTOCOL_STATE_MISMATCH`; incomplete non-contradictory pairs use review-only `OUTER_INNER_STATE_INCOMPLETE` or `MISSING_NONTERMINAL_MARKER`. Also removed a duplicate `RESULT_ENVELOPE_OPERATION_MISMATCH` map entry and made expiry comparison use explicit UTC epoch-seconds names. Documentation-only; no runtime/test changes and no tests run.

@@ -148,3 +148,12 @@ C00 is now **COMPLETE as an audit/baseline cycle**. GitHub Actions run 3 passed 
 The source inventory covers 157 Python files (84 non-test, 73 test). The two event-cursor tests formerly nested below the script guard are now collected. Later changes after the passing run affected only README/docs, not runtime or test code.
 
 C00 closure does not resolve the source-level findings in sections 3N–3R; those are explicitly handed into C05. No runtime implementation was changed in C00; one test file was corrected for collection.
+
+
+## 12. C05 audit and contract
+
+The current branch now includes:
+- [C05 source/policy audit](ACA2_C05_SOURCE_POLICY_AUDIT_2026-12-03.md)
+- [C05 recovery integrity contract](ACA2_C05_RECOVERY_INTEGRITY_CONTRACT_2026-12-03.md)
+
+These are design/audit documents only. No C05 runtime implementation has been made. Review the exact `brain-v2` branch and both documents together; the default `main` branch does not contain this ACA 2.0 development work.

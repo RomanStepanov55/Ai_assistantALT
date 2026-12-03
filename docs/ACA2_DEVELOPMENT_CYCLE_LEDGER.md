@@ -622,3 +622,8 @@ Updated the contract to distinguish read-only inspection from a separate interna
 ### 2026-12-03 — C05 adversarial test plan
 
 Created `docs/ACA2_C05_TEST_IMPLEMENTATION_PLAN_2026-12-03.md`, mapping contract cases T01–T30 to proposed pytest modules, real SQLite fixtures, crash/multiprocess checks, existing tests to extend and implementation order. Design only; no C05 tests implemented. DeepSeek's future task is to adversarially review this plan after external source/contract review.
+
+
+### 2026-12-03 — second full-suite confirmation
+
+A second GitHub Actions run completed successfully after the C05 audit/contract updates: run 38, commit `89f6827850257126df70198dc23653c424427c68`, `python -m pytest tests/ -x -q`, **672 passed in 8.09s**. Runtime/test files were unchanged between run 3 and run 38; this confirms the current implementation baseline remains green.

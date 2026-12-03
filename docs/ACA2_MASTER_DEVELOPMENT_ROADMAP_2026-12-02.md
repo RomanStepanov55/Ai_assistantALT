@@ -529,3 +529,8 @@ C05 source audit now records C05-SRC-24: AgentScheduler.snapshot() omits `_count
 ### C05 fifth source pass — complete owner-lock closure (2026-12-03)
 
 The owner-lock review added C05-SRC-25/26. The proposed cycle_state mutex must cover all CognitiveStateManager public mutation/read APIs, not only update_state receipts. BudgetManager is a separately mutable dependency: direct consume/refund and public mutable usage/rebindable limits bypass a scheduler-only mutex. C05 now requires a dedicated budget lock after scheduler, encapsulated immutable/defensive usage/configuration, stable budget object identity and full snapshot equality through abort append. Global order: cycle_state → scheduler → budget → SQLite. T54/T55 cover concurrent bypass and lock-order/deadlock tests. Documentation only; no runtime/test implementation; C05 remains NOT FROZEN.
+
+
+### C05 nested-lock review — T56 (2026-12-03)
+
+C05-SRC-27 records nested method calls that can self-deadlock if each API is wrapped with a plain non-reentrant Lock: scheduler ready_tasks/dependency_ready/_refresh_blocked and mutator/status paths, plus BudgetManager.consume/check. The contract now requires reentrant locks or private locked helpers, preserving cycle_state → scheduler → budget → SQLite order. T56 adds bounded-timeout tests. This is a potential implementation hazard; no runtime/test code changed.

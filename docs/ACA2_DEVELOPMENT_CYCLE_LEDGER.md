@@ -611,7 +611,7 @@ No C05 runtime code changed. Next: independent review, reconcile findings, freez
 
 Additional source review of scheduler finish ordering and the CycleRuntime wrapper found a gap between receipt rollback and aggregate owner compensation. Added C05-SRC-15–18 and updated the contract: scheduler snapshot must be verified/restored after a failed finish; compensation flag must cover every local owner; result-commit envelopes must bind to outer op_id/request/result digest; outer COMMITTED semantics must distinguish a durable rejected command from task success.
 
-Contract acceptance matrix expanded to 30 cases. Design only; no C05 runtime code changed.
+Contract acceptance matrix was expanded to 30 cases, then extended to 40 after Grok's independent ACCEPT WITH CONDITIONS review. Design only; no C05 runtime code changed.
 
 
 ### 2026-12-03 — C05 autonomy/retry policy refined
@@ -621,9 +621,24 @@ Updated the contract to distinguish read-only inspection from a separate interna
 
 ### 2026-12-03 — C05 adversarial test plan
 
-Created `docs/ACA2_C05_TEST_IMPLEMENTATION_PLAN_2026-12-03.md`, mapping contract cases T01–T30 to proposed pytest modules, real SQLite fixtures, crash/multiprocess checks, existing tests to extend and implementation order. Design only; no C05 tests implemented. DeepSeek's future task is to adversarially review this plan after external source/contract review.
+Created `docs/ACA2_C05_TEST_IMPLEMENTATION_PLAN_2026-12-03.md`, mapping contract cases T01–T40 to proposed pytest modules, real SQLite fixtures, crash/multiprocess checks, existing tests to extend and implementation order. Design only; no C05 tests implemented. DeepSeek's future task is to adversarially review this plan after external source/contract review.
 
 
 ### 2026-12-03 — second full-suite confirmation
 
 A second GitHub Actions run completed successfully after the C05 audit/contract updates: run 38, commit `89f6827850257126df70198dc23653c424427c68`, `python -m pytest tests/ -x -q`, **672 passed in 8.09s**. Runtime/test files were unchanged between run 3 and run 38; this confirms the current implementation baseline remains green.
+
+
+### 2026-12-03 — Grok C05 review reconciled; contract not frozen
+
+Grok reviewed `brain-v2` at its reported target and returned ACCEPT WITH CONDITIONS. The reviewer did not run pytest; 672 passed remains GitHub Actions evidence, not a local run by the reviewer. Reconciliation report: `docs/ACA2_C05_GROK_REVIEW_RECONCILIATION_2026-12-03.md`.
+
+Contract corrections recorded:
+- standalone/historical boolean compensation flags are untrusted; only a versioned per-owner proof bound to outer op_id/request/result identity can establish COMPENSATED_ABORT;
+- complete outer × inner protocol matrix now includes missing inner abort marker and the explicitly legal rejected-command pair;
+- T08 classification corrected; T17 now includes partial failure on the second finalize;
+- confirmation requires server-derived write set, expiry validation, cycle-scoped idempotency and transactional post-state classification;
+- operator acknowledgement/ATTACH_EVIDENCE cannot independently set external_outcome_status=KNOWN;
+- matrix extended to T31–T40 for the review's additional edge cases.
+
+C05 remains design-only, contract not frozen, no runtime or C05 test code changed. Next: consistency/readback audit of the corrected docs and branch-specific review packet refresh. `main` untouched.

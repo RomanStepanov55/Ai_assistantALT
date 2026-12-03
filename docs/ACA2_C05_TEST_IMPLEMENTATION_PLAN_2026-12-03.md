@@ -7,9 +7,9 @@ Parent: [C05 Recovery Integrity Contract](ACA2_C05_RECOVERY_INTEGRITY_CONTRACT_2
 
 ## 1. Purpose
 
-Translate the 41-case C05 acceptance matrix into an implementation-ready pytest structure. This plan is intentionally separate from runtime implementation. It can be independently reviewed before code changes begin.
+Translate the 48-case C05 acceptance matrix into an implementation-ready pytest structure. This plan is intentionally separate from runtime implementation. It can be independently reviewed before code changes begin.
 
-Baseline: GitHub Actions run 3 passed **672 tests in 13.65s** on Python 3.12.16. Preserve that baseline and add the C05 tests; do not delete or weaken existing coverage.
+Baseline reference only: GitHub Actions run 3 reported **672 tests in 13.65s** on Python 3.12.16. This is not a result of this plan/review pass. Preserve that baseline and add the C05 tests; do not delete or weaken existing coverage.
 
 ## 2. Proposed test-file ownership
 
@@ -18,11 +18,11 @@ These are proposed new test modules, not existing APIs:
 | Proposed test module | Contract cases | Primary responsibility |
 |---|---|---|
 | `tests/test_operation_journal_integrity.py` | T01–T05 | Operation row ↔ journal binding, request hash, kind, result digest, marker cardinality/order |
-| `tests/test_result_commit_state_machine.py` | T06–T09, T25–T30 | Compensation state machine, retry parity, scheduler partial mutation, outer/inner protocol linkage |
+| `tests/test_result_commit_state_machine.py` | T06–T09, T25–T30, T42–T45 | Compensation proof schema/owner coverage, retry parity, scheduler partial mutation, ingest_result-only outer/inner protocol linkage and external-truth boundary |
 | `tests/test_evidence_journal_integrity.py` | T10–T11 | Evidence row ↔ marker checksum/status chain |
 | `tests/test_checkpoint_integrity.py` | T12–T14 | Legacy/runtime parity, anchor binding, strict schema/generation/revision |
 | `tests/test_runtime_recovery_fail_closed.py` | T15–T18 | Malformed statuses/types, multi-finalization protocol, snapshot identity |
-| `tests/test_reconciliation_proposals.py` | T19–T21 | Preview staleness, idempotency, concurrent confirmation, crash boundaries |
+| `tests/test_reconciliation_proposals.py` | T19–T21, T36–T38, T47–T48 | Preview staleness, trusted server expiry, idempotency, concurrent confirmation, crash boundaries and canonical digest parity |
 | `tests/test_recovery_no_external_replay.py` | T22 | Repeated inspection/recovery never invokes workers/tools/network callbacks |
 | `tests/test_claim_truth_separation.py` | T23 | Execution bookkeeping never promotes unsupported claims |
 | `tests/test_recovery_scan_limits.py` | T24 | Bounded scan returns INCOMPLETE, never CLEAN |
@@ -38,7 +38,7 @@ These are proposed new test modules, not existing APIs:
 | `tests/test_runtime_adversarial.py` | Malformed dispatch/result status values and exception-to-finding behavior |
 | `tests/test_runtime_durability.py` | Row-only request/result/evidence/checkpoint mutation; cross-process durable invariants |
 | `tests/test_runtime_reconciliation.py` | Cross-owner identity and checkpoint/scheduler/evidence parity |
-| `tests/test_cycle_runtime.py` | Two or more APPLIED finalization candidates produce exactly one `decide` step |
+| `tests/test_cycle_runtime.py` | T17; automatic finalization snapshot barrier T46 | Multi-candidate partial finalization and stale automatic-finalization refusal |
 | `tests/test_local_event_store.py` | Store-level strict validation and anchor/checksum regression tests |
 
 ## 4. Fixture design
@@ -80,7 +80,7 @@ Reuse the existing runtime child-process harness patterns where practical. For e
 - T02: change row kind/hash or prepare marker kind/hash only; expected MARKER_IDENTITY_MISMATCH.
 - T03: alter stored result without matching applied/terminal result digest; expected RESULT_DIGEST_MISMATCH.
 - T04: make applied/committed/aborted marker kind differ from row; expected MARKER_KIND_MISMATCH.
-- T05: missing, duplicate, orphan, out-of-order or terminal-without-prepare marker; expected blocker/refusal.
+- T05: orphan/duplicate/terminal-without-prepare or contradictory terminal marker must return `RECOVERY_REFUSED` with `non_resolvable=true`; a single missing non-terminal marker with otherwise valid chain returns `REVIEW_REQUIRED` with `non_resolvable=false`. Assert exact code/classification, not an either/or outcome.
 
 Each case should assert the finding code, affected op_id, relevant sequence references and non-clean classification.
 
@@ -88,7 +88,7 @@ Each case should assert the finding code, affected op_id, relevant sequence refe
 
 - T06: a versioned per-owner compensation proof followed by a new local ingestion attempt with a new op_id and the same verified result digest; accepted only if every owner is covered and task/agent/state checks pass. A historical standalone boolean true must remain unresolved.
 - T07: compensation false/missing/null/string/list/dict followed by retry; expected UNRESOLVED_ABORT and retry refusal.
-- T08: commit then a new prepare for the same task/envelope identity; expected DUPLICATE_PREPARE (or one explicitly selected canonical terminal-retry code). DUPLICATE_TERMINAL is for a duplicate terminal marker, not a prepare after terminal.
+- T08: commit then a new prepare for the same task/envelope identity; expected exactly `DUPLICATE_PREPARE`. DUPLICATE_TERMINAL is for a duplicate terminal marker, not a prepare after terminal.
 - T09: run the same event sequence through every compatibility inspector; canonical findings must be identical.
 - T25/T30: monkeypatch scheduler.finish to call the real finish (mutating status/outcome) and then raise. Assert state receipt rollback alone is insufficient; then close and reopen the same SQLite database, reconstruct the scheduler from the checkpoint, and prove that reconstruction cannot retroactively establish compensation. Missing durable per-owner proof remains UNRESOLVED_ABORT.
 - T26: mismatched task_id, agent_id, op_id, request hash or result digest between inner envelope and outer operation; expected RESULT_ENVELOPE_OPERATION_MISMATCH.
@@ -147,8 +147,31 @@ Each case should assert the finding code, affected op_id, relevant sequence refe
 - T40: part of T25/T30's crash fixture: after scheduler mutation-then-raise and state rollback, close/reopen SQLite and reconstruct scheduler; assert reconstructed state is not accepted as per-owner compensation proof.
 
 - T41: append a valid prepare + committed terminal + second terminal for the same task. Assert DUPLICATE_TERMINAL. In a separate fixture with terminal and no prepare, assert TERMINAL_WITHOUT_PREPARE. Run both through every compatibility inspector and require identical canonical codes.
+- T42: build a proof_version=1 record that omits scheduler, uses an unknown owner key, wrong owner_type, wrong digest, mismatched revision or false restored flag. Every case is UNRESOLVED_ABORT; no retry/T29. Positive fixture must include exactly cycle_state and scheduler.
+- T43: validate initialize and other non-ingest_result operations without an inner result envelope; attach one deliberately and assert RESULT_ENVELOPE_OPERATION_MISMATCH.
+- T44: for APPLIED × COMMITTED use accepted=False, missing, null, integer and string values; assert RECOVERY_REFUSED and zero finalization writes. Strict True is the only eligible accepted value.
+- T45: attach a local receipt/acknowledgement through ATTACH_EVIDENCE; assert C05 inspection always reports external_outcome_status UNKNOWN.
+- T46: inspect an eligible APPLIED candidate, then mutate generation/revision/journal head before the finalization transaction; assert the internal finalizer rechecks under BEGIN IMMEDIATE and returns STALE_FINALIZATION_CANDIDATE with zero writes.
+- T47: set client clock before/after expiry and server clock exactly at expiry; only trusted server time decides, with server_now >= expires_at returning STALE_PROPOSAL.
+- T48: compare request digest produced by all validators for the same canonical payload; both must use the exact LocalEventStore.request_hash/_canonical path and reject alternate serialization.
 
 Every test uses a real temporary SQLite file, closes/reopens where indicated, and asserts no worker/tool/network callback. T25/T30 and T40 must not use a FakeStore for the recovery decision.
+
+### 5.10 Source ownership for T31–T48
+
+| Cases | Test module | Existing source/owner under test |
+|---|---|---|
+| T31, T42 | `tests/test_result_commit_state_machine.py` | `brain/result_ingestion.py`, `brain/cycle_runtime.py`, `brain/local_event_store.py` |
+| T32 | `tests/test_recovery_manager.py` | `brain/recovery_manager.py` envelope identity namespace |
+| T33 | `tests/test_result_ingestion_compensation.py`, `tests/test_runtime_durability.py` | `brain/result_ingestion.py`, `brain/cycle_runtime.py` typed outcomes |
+| T34 | `tests/test_local_event_store.py`, `tests/test_recovery_manager.py` | `brain/local_event_store.py`, `brain/recovery_manager.py` event vocabulary |
+| T35 | `tests/test_evidence_journal_integrity.py` | `brain/local_event_store.py` evidence `recorded_seq` binding |
+| T36–T38, T47–T48 | `tests/test_reconciliation_proposals.py`, `tests/test_operation_journal_integrity.py` | proposed C05 proposal store/validator; shared `_canonical` and `LocalEventStore.request_hash` |
+| T39 | `tests/test_result_commit_state_machine.py` | `brain/cycle_runtime.py`, `brain/result_ingestion.py` outer/inner abort ordering |
+| T40 | `tests/test_result_commit_state_machine.py` | `brain/cycle_runtime.py`, `brain/task_orchestrator.py`, `brain/local_event_store.py` close/reopen reconstruction |
+| T41 | `tests/test_journal_commit_inspector.py`, `tests/test_result_commit_state_machine.py` | `brain/journal_commit_inspector.py`, canonical result-commit state machine |
+| T43–T45 | `tests/test_result_commit_state_machine.py` | `brain/cycle_runtime.py`, `brain/result_ingestion.py`, C05 `external_outcome_status` policy |
+| T46 | `tests/test_cycle_runtime.py`, `tests/test_reconciliation_proposals.py` | proposed policy-gated finalizer and checkpoint/journal snapshot barrier |
 
 ## 6. Test implementation order
 
@@ -177,4 +200,4 @@ DeepSeek's future task is to adversarially review this test implementation plan 
 
 ## 9. Status boundary
 
-No test code for these 41 C05 contract cases has been written. The current 672-test suite is a baseline only. C05 implementation remains blocked on independent review and contract freeze.
+No test code for these 48 C05 contract cases has been written. The current 672-test suite is a baseline only. C05 implementation remains blocked on independent review and contract freeze.

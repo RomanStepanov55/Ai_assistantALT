@@ -182,3 +182,22 @@ No runtime code changes in this audit. Before implementation:
 - [C00 source audit](ACA2_C00_SOURCE_AUDIT_WORKING_REPORT_2026-12-02.md)
 - [C00 branch-specific review packet](ACA2_C00_RECOVERY_SOURCE_PACKET_FOR_EXTERNAL_REVIEW_2026-12-03.md)
 - [C05 recovery integrity contract](ACA2_C05_RECOVERY_INTEGRITY_CONTRACT_2026-12-03.md) — to be authored from this audit.
+
+
+### C05-SRC-15 — compensation flag does not prove every mutated owner was restored
+
+In `ingest_agent_result()`, the result receipt and dispatch record are written to cycle state before `scheduler.finish()`. If `scheduler.finish()` raises, the exception path attempts to restore the prior cycle-state receipt/dispatch list. It does not snapshot, restore or compare the scheduler state after the failed `finish()` call. The event's `compensation_succeeded` value is derived from whether the reason string contains the word `succeeded`, which currently describes receipt rollback only.
+
+`AgentScheduler.finish()` mutates the task status/outcome before calling `_refresh_blocked()`. If an exception occurs after that mutation, the state receipt may be rolled back while the scheduler remains terminal; the code can still emit `compensation_succeeded=True`. The current compensation test monkeypatches `finish()` to raise before any scheduler mutation, so it does not exercise a post-mutation exception.
+
+**Required policy:** compensation is successful only if every local owner touched by the operation is proven restored to its pre-operation state. Record per-owner outcomes or compare the post-failure scheduler snapshot with the pre-call snapshot. If scheduler state differs or cannot be read, aggregate compensation must be false/unresolved. Never derive a machine flag from human-readable reason text.
+
+### C05-SRC-16 — result-commit envelope is not linked to the enclosing durable operation
+
+`CycleRuntime.ingest_result()` constructs a full `_result_request(result)` and passes it to `_run(op_id, "ingest_result", request, ...)`; the outer operation row therefore persists the result request. Inside `ingest_agent_result()`, however, `result_commit_prepared/committed/aborted` events contain task/agent/status fields but no enclosing `op_id`, operation request hash or result digest.
+
+The two protocols are consequently not explicitly cross-bound. A canonical verifier cannot currently prove that a particular result-commit envelope belongs to the matching `ingest_result` operation row and its persisted result request.
+
+**Required policy:** include `op_id` and canonical request/result digest references in the result-commit envelope; verify that task_id/agent_id/result digest match the operation row's request. The full result request should remain in the local operation row (or another durable local payload store); do not duplicate sensitive result text into journal markers if a digest/reference is sufficient.
+
+**Retry clarification:** after a validated compensated abort, the only retry that may be considered is local re-ingestion of the same durable validated result request. It must not rerun the worker or any external action. If the durable result request cannot be recovered and verified, the case remains unresolved; no worker replay is allowed.

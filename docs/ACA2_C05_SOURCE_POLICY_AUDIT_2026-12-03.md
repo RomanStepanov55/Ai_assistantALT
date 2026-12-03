@@ -76,7 +76,7 @@ Both `RecoveryManager.recover()` and `journal_integrity._envelope_issues()` clos
 
 The existing retry-after-abort test exercises `verify_operation_journal()`; it does not assert parity with `inspect_journal_result_commits()` or `RecoveryManager`.
 
-**Required common rule:** only strict `compensation_succeeded is True` closes an aborted attempt as compensated and permits a retry under policy. False, missing, null, string or malformed values remain unresolved. A committed result is terminal and cannot be retried.
+**Required common rule (superseded by the independent review):** a standalone `compensation_succeeded is True`, including a historical strict boolean, is insufficient. Only a versioned per-owner compensation record bound to the outer operation/request/result identity can establish `COMPENSATED_ABORT`; legacy booleans, missing owner coverage or unverifiable snapshots remain `UNRESOLVED_ABORT`. False, missing, null, string or malformed values remain unresolved. A committed result is terminal and cannot be retried.
 
 ### C05-SRC-06 — legacy RecoveryManager performs only shallow envelope accounting
 
@@ -225,3 +225,10 @@ The source path creates a cross-owner failure window:
 Thus a scheduler mutation that occurred before an exception can be absent from the durable checkpoint after the cycle-state receipt is rolled back. The normal direct compensation test monkeypatches `finish()` to raise before mutation, so it does not cover this ordering. This is a source-level failure window; it has not been executed against a local checkout in this pass.
 
 **Required policy:** capture the scheduler snapshot before finish. After any exception, prove that the scheduler is byte-for-byte/logically unchanged or explicitly restore it through a validated, bounded owner API. If it differs or cannot be read/restored, aggregate compensation is false and the outer operation remains unresolved/APPLIED. Never let a state-only rollback produce a compensated-abort marker.
+
+
+### C05-SRC-19 — legacy compensation booleans cannot be upgraded to proof
+
+The independent review identified a contract-level false-positive: the earlier draft accepted strict boolean true as sufficient for COMPENSATED_ABORT even though the current producer derives it from a reason-string substring and records no per-owner restoration proof. This is not a new independent runtime finding; it is a required policy correction to SRC-04/SRC-15/SRC-16.
+
+**Required policy:** historical boolean markers remain untrusted. A new versioned per-owner compensation record must bind exact outer op_id, task/agent identity, request hash and result digest; enumerate all local owners touched; and provide verifiable pre/post owner state evidence. Missing, legacy, incomplete or unverifiable proof remains UNRESOLVED_ABORT and cannot authorize retry or T29.

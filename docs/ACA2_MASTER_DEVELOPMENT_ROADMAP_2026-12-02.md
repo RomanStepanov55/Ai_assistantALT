@@ -493,3 +493,6 @@ C05 final policy consistency: malformed compensation proof schema is RECOVERY_RE
 
 
 C05 final documentation lint: removed the obsolete secondary fallback-code label entirely from the contract and T52 wording; the sole unknown-code default is RECOVERY_REFUSED. T28 and T42 retain exact disjoint per-cell/proof-failure oracles. Documentation-only; no runtime/test changes.
+
+
+C05 acceptance matrix synchronized: T27's crash-after-prepare case is now explicitly mapped in the test plan; T49–T53 are now included in both the contract matrix and plan. A document-level ID scan confirms T01–T53 are present in each. No runtime/test code changed; no tests run.

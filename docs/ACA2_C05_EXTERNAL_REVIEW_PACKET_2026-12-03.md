@@ -87,3 +87,14 @@ Finish with one verdict: ACCEPT, ACCEPT WITH CONDITIONS, or REJECT. Do not write
 - No generated-code execution.
 - No main-branch changes.
 - No claim that C05 is implemented or recovery is production-safe.
+
+
+## 8. Latest C05 audit refinement
+
+The current C05 source audit and contract include findings C05-SRC-15–18 and a 30-case test matrix. In particular:
+- scheduler finish can mutate before an exception; receipt-only rollback is not aggregate compensation;
+- scheduler task state is reconstructed from dispatch records, so an unverified partial scheduler mutation can be lost from the durable checkpoint;
+- result-commit envelopes must link to the outer `ingest_result` operation via op_id/request/result digests;
+- outer operation COMMITTED can mean a durably recorded rejected command, not task success.
+
+Re-read the latest C05 audit and contract at the branch head before issuing a verdict.

@@ -208,3 +208,10 @@ C05-SRC-32 adds a nested-lock condition beyond individual scheduler/budget metho
 ## 16. Runtime collaborator identity binding
 
 C05-SRC-33 records that CycleRuntime exposes state, scheduler, store, journal, budget, evidence, validator, agents and coordinators as directly rebindable public attributes. A lease on one owner set is invalid if runtime methods can be redirected to different objects mid-operation. The contract now requires read-only references and identity stability through the complete lease. It also resolves the scheduler-only budget construction case to one canonical runtime/scheduler budget object. T61 covers rebinding and constructor variants. No runtime source changed; C05 remains NOT FROZEN.
+
+
+## 17. Eleventh source condition — same-host multi-process runtime ownership
+
+C05-SRC-34 identifies a gap not closed by the proposed per-object owner mutexes: each LocalEventStore opens its own SQLite connection, while separately constructed CycleRuntime instances own separate in-memory state/scheduler/budget objects. SQLite serializes individual writes but does not serialize owner mutations between the separate _run() transaction boundaries. The contract does not currently enforce one active runtime owner per database/cycle across processes.
+
+The proposed correction is a local-only process ownership lease acquired before the owner mutexes and before the outer operation_prepared write, with automatic process-death release and mandatory recovery/reconciliation before a successor runtime can mutate. The global order becomes process_runtime_lease → cycle_state → scheduler → budget → SQLite. T62 adds a real two-process/two-connection test; no cross-process failure has yet been reproduced and no runtime/test implementation has changed. C05 remains NOT FROZEN pending independent review of this condition.

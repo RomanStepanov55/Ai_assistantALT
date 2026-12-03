@@ -767,3 +767,8 @@ The proposed outer lease spans CycleRuntime._run() and _persist_snapshot(), whic
 ### 2026-12-03 — C05-SRC-33 runtime collaborator identity
 
 CycleRuntime currently stores all collaborators as public rebindable attributes. The owner lease would be invalid if methods could be redirected to another state/scheduler/store/journal/budget mid-operation. Contract now requires read-only references and identity stability; scheduler-only budget construction resolves to one canonical runtime budget. T61 added. No runtime/test source changed; C05 remains NOT FROZEN.
+
+
+### 2026-12-03 — C05-SRC-34 same-host multi-process ownership boundary
+
+A source/architecture pass found that per-object owner mutexes cannot exclude a second process with independently constructed CycleRuntime/state/scheduler objects and a separate SQLite connection to the same database. SQLite serializes individual writes, not the in-memory owner mutations between _run() transaction boundaries. C05 now requires a local process ownership lease before owner locks and before outer operation prepare, automatic release on process termination, and mandatory recovery before a successor runtime mutates. T62 covers two-process exclusion, process-death release and successor recovery. This is a confirmed gap in the proposed lock boundary; no competing-process corruption was reproduced. No runtime/test code changed; C05 remains NOT FROZEN.

@@ -206,6 +206,15 @@ Every test uses a real temporary SQLite file, closes/reopens where indicated, an
 | T60 | `tests/test_task_orchestrator.py`, `tests/test_cycle_runtime.py` | `brain/task_orchestrator.py`, `brain/cycle_runtime.py`; one-time scheduler budget binding, read-only reference, existing runtime injection compatibility and post-initialization rebind refusal |
 | T61 | `tests/test_cycle_runtime.py`, `tests/test_result_commit_state_machine.py` | `brain/cycle_runtime.py`; read-only collaborator references, stable identity under lease and canonical budget resolution for scheduler-only/runtime-only construction |
 
+### 5.11 Same-host multi-process runtime ownership — T62
+
+- Create a real temporary SQLite database and two independent processes. Each process constructs its own LocalEventStore, CognitiveStateManager, AgentScheduler and CycleRuntime for the same canonical database/cycle.
+- Have process A acquire the runtime ownership lease and pause at a controlled barrier before/within a real mutation path. Process B attempts to acquire ownership and invoke a runtime mutation. It must receive a typed busy/ownership refusal before writing operation_prepared; its owner snapshots and the database event/operation counts remain unchanged.
+- Terminate process A abruptly while it owns the lease. Verify the OS/runtime lease is released by process termination rather than by deleting a PID/lock file or relying on a timeout.
+- Process B acquires the lease, but its pre-existing in-memory snapshot must not authorize mutation. It must call the canonical recovery/reconciliation path, load the latest durable checkpoint/generation, and only then be admitted to a mutation. Attempting to mutate before recovery must fail with zero writes.
+- Repeat the exclusion assertion with two independent SQLite connections and a bounded timeout. Assert no worker/tool/network callback, no duplicate outer prepare, and no stale checkpoint overwrite.
+- Do not use FakeStore or a shared in-process mutex as a substitute for the cross-process lease.
+
 ## 6. Test implementation order
 
 1. Pure operation/result/evidence/checkpoint validators with small table-driven unit tests.
@@ -233,4 +242,11 @@ DeepSeek's future task is to adversarially review this test implementation plan 
 
 ## 9. Status boundary
 
-No test code for these 61 C05 contract cases has been written. The current 672-test suite is a baseline only. C05 implementation remains blocked on independent review and contract freeze.
+No test code for these 62 C05 contract cases has been written. The current 672-test suite is a baseline only. C05 implementation remains blocked on independent review and contract freeze.
+
+
+### T62 source ownership
+
+| Case | Test module | Existing source/owner under test |
+|---|---|---|
+| T62 | tests/test_runtime_process_lease.py | brain/cycle_runtime.py, brain/local_event_store.py; same-host process ownership, separate SQLite connections, fail-closed admission, process-death release and mandatory recovery before successor mutation |

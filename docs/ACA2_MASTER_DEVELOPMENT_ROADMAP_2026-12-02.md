@@ -559,3 +559,8 @@ C05-SRC-32 records that `_run()` and `_persist_snapshot()` re-enter owner snapsh
 ### C05 runtime collaborator identity — T61 (2026-12-03)
 
 C05-SRC-33 identifies directly rebindable CycleRuntime collaborator attributes. C05 now requires read-only references and stable identity for state, scheduler, store, journal, budget, evidence, validator, agents and coordinators through the outer lease. Scheduler-only budget construction must resolve to the same canonical runtime budget object. T61 covers rebinding and construction variants. Docs only.
+
+
+### C05 same-host multi-process ownership — T62 (2026-12-03)
+
+C05-SRC-34 identifies that the planned in-memory cycle_state/scheduler/budget mutexes do not coordinate separate CycleRuntime instances in separate processes, even when they share one SQLite database. SQLite serializes writes but not in-memory owner mutation between transactions. Added a local process ownership lease before owner locks and before outer operation prepare, automatic release on process termination, and mandatory recovery before a successor runtime can mutate. Global order: process_runtime_lease → cycle_state → scheduler → budget → SQLite. T62 requires two real processes and independent SQLite connections. No runtime/test implementation changed; C05 remains NOT FROZEN pending independent review.

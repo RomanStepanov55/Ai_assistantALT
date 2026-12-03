@@ -664,3 +664,14 @@ Added source finding SRC-23: `journal_commit_inspector` checks `task not in acti
 ### 2026-12-03 — C05 second Grok review conditions reconciled
 
 Recorded the seven follow-up conditions and expanded the C05 adversarial plan from T01–T41 to T01–T48. Contract §7.2 now specifies proof_version=1 and exact mandatory owner set cycle_state + scheduler; §8.3 scopes the matrix to ingest_result and requires strict accepted=True for APPLIED finalization; C05 external outcome remains UNKNOWN; §16 repeats the BEGIN IMMEDIATE snapshot barrier; §10 uses trusted server time for expiry; T05 has an exact refusal/review split; T08 is exactly DUPLICATE_PREPARE. Test ownership is mapped through T48. Contract §9.1 now includes the normative finding-code policy map and canonical request-digest rule. Documentation-only; no runtime or test implementation. C05 remains not frozen.
+
+
+### 2026-12-03 — third Grok review: six conditions reconciled
+
+Grok re-reviewed `brain-v2` at `3cd6ded27636e02cb909cca99dc11bb37f266cec`; verdict ACCEPT WITH CONDITIONS. The six remaining conditions and document-level fixes are recorded in `docs/ACA2_C05_GROK_REVIEW_RECONCILIATION_2026-12-03.md`.
+
+Contract §7.2 now binds compensation proof to validator-computed live owner baselines persisted in `result_commit_prepared`; the abort marker cannot self-certify its baseline or after digest. The validator obtains the post-compensation owner snapshot under owner lock and the same SQLite write transaction, computes the digest itself, and accepts only exact digest equality plus the owner API's typed revision delta (0 unchanged or +2 for one mutation and one rollback). Reopened/reconstructed state cannot create proof.
+
+Other corrections: §11 removes the `unless` exception and C05 always returns external outcome UNKNOWN; §6.3/§8.7 define cycle aggregation so IN_PROGRESS, review/refusal, finalization candidates and partial batches block CLEAN; §16 makes `accepted` strict-true only for ingest_result and absent for non-ingest; §9.1 has one RECOVERY_REFUSED default and disjoint cross-protocol review/refusal codes; §10 uses one SQLite UTC epoch-seconds timestamp and a strict integer expiry.
+
+Test plan expanded from T01–T48 to T01–T53: T49 proof self-certification, T50 cycle aggregation/partial finalization, T51 kind-aware finalization, T52 closed finding-code registry, T53 strict SQLite expiry. Documentation-only. Runtime and test code unchanged; no tests run for these changes. C05 remains NOT FROZEN; `main` untouched.

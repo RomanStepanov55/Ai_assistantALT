@@ -515,3 +515,6 @@ C05 lock-order clarification: owner mutexes are acquired first in fixed order cy
 
 
 C05 scheduler proof refinement: current AgentScheduler.snapshot() omits _counter and _assignment_ids; release() can leave _counter above the highest remaining assignment ID, while restore_from_snapshot() recomputes it from remaining IDs. This can regress the allocator and reissue a released ID. The contract now requires versioned compensation_snapshot()/restore_compensation_snapshot() covering task records, exact assignment IDs, monotonic counter and max_parallel. T49 adds a release-highest-ID regression fixture; scheduler lock coverage includes dependency_ready/status because they invoke _refresh_blocked(). No runtime/tests changed.
+
+
+C05 proof durability refinement: result_commit_prepared must persist full canonical before-snapshot payloads plus validator-computed digests for both owners before mutation. The abort marker stores validator-observed after-snapshot payloads plus computed digests. Reopen may verify stored proof bytes but may not generate live-owner proof from reconstructed state. T49 covers prepare/abort snapshot payload integrity; no runtime/test implementation changed.

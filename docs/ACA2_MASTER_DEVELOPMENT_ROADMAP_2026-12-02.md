@@ -420,7 +420,7 @@ A deeper review of `AgentScheduler.finish()`, `ingest_agent_result()` and `Cycle
 - the inner result-commit envelope is not linked to the outer `ingest_result` operation ID/request digest;
 - outer operation COMMITTED can represent a durably recorded rejected command, so outer operation state and inner result envelope need an explicit cross-protocol matrix.
 
-The contract now has 30 adversarial cases and requires pre/post scheduler snapshot verification, strict aggregate compensation, outer/inner operation linkage, and local-only result re-ingestion. No runtime code changed.
+The contract was initially expanded to 30 cases. Following Grok's independent ACCEPT WITH CONDITIONS review, it now requires versioned per-owner compensation proof (historical booleans remain untrusted), a complete outer/inner protocol matrix, cycle-scoped idempotency, expiry-bound confirmation, server-derived write sets, and a 40-case adversarial matrix. No runtime code changed.
 
 
 ### C05 contract refinement — autonomous finalization and retry identity (2026-12-03)
@@ -432,6 +432,22 @@ A compensated result-ingestion retry now requires a new outer op_id, the same ve
 
 ### C05 adversarial test implementation plan prepared (2026-12-03)
 
-Added `docs/ACA2_C05_TEST_IMPLEMENTATION_PLAN_2026-12-03.md`. It maps the 30-case contract to proposed pytest modules, real-SQLite fixtures, raw-row mutation discipline, crash/multiprocess tests, existing test modules to extend, and a staged implementation order.
+Added `docs/ACA2_C05_TEST_IMPLEMENTATION_PLAN_2026-12-03.md`. It maps the 40-case contract to proposed pytest modules, real-SQLite fixtures, raw-row mutation discipline, crash/multiprocess tests, existing test modules to extend, and a staged implementation order.
 
 This is a plan only; none of the C05 adversarial tests have been implemented. DeepSeek V4.1 Flash's future task is to review this plan after the Grok source/contract review is reconciled.
+
+
+### C05 independent review reconciled — contract still blocked (2026-12-03)
+
+Grok's branch-specific review returned ACCEPT WITH CONDITIONS. Its report distinguishes confirmed source defects from potential risks that were not reproduced end-to-end. The reconciliation is recorded in `docs/ACA2_C05_GROK_REVIEW_RECONCILIATION_2026-12-03.md`.
+
+Contract/test-plan changes on `brain-v2`:
+- standalone `compensation_succeeded=true`, including historical strict booleans, is insufficient; require versioned per-owner proof bound to outer op_id, request/result digest and all touched owners;
+- add full outer-operation × inner-result-envelope matrix, including outer ABORTED with missing/PREPARED inner marker and legal T29 rejected-command pairing;
+- correct T08 to DUPLICATE_PREPARE for prepare-after-terminal;
+- T17 now covers failure on second APPLIED finalization and explicit partial outcome;
+- confirm recomputes write set inside BEGIN IMMEDIATE, validates expiry, scopes idempotency by cycle and computes post-state classification transactionally;
+- ATTACH_EVIDENCE/operator acknowledgement cannot set external_outcome_status=KNOWN;
+- add T31–T40 for historical booleans, key collision, reason-string spoofing, unknown event type, evidence recorded_seq mismatch, expiry, client write-set tampering, cross-cycle idempotency, lost abort marker and post-reopen scheduler reconstruction.
+
+C05 remains design-only and **not frozen**. No runtime or C05 test code changed. Next gate: verify the revised documents for consistency, then obtain independent review of the corrected package before implementation.

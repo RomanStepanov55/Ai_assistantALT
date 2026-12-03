@@ -11,7 +11,7 @@ This contract supersedes ambiguous recovery behavior, not historical data. It is
 
 Provide one canonical way to inspect durable cycle state, classify uncertainty, preview narrowly permitted bookkeeping decisions, and confirm those decisions transactionally. Recovery must never execute external work or infer external truth from local bookkeeping.
 
-C05 does not make recovery more permissive. It makes the trust boundary explicit and makes every mutation reviewable, bounded, idempotent and tied to the exact durable state the operator inspected.
+C05 does not make recovery more permissive. It makes the trust boundary explicit and makes every mutation reviewable, bounded, idempotent and tied to the exact durable state inspected. Operator-confirmed mutations are bound to the state shown to the operator; the sole autonomous exception is the policy-gated bookkeeping finalization defined in §§2.6 and 16, which must repeat the same snapshot barrier immediately before writing.
 
 ## 2. Non-negotiable invariants
 
@@ -101,7 +101,7 @@ Required fields:
 - `operation_summary`
 - `evidence_summary`
 - `candidate_checkpoint` (inspection-only immutable view)
-- `external_outcome_status` (must remain UNKNOWN unless independently evidenced)
+- `external_outcome_status` (C05 always emits UNKNOWN; this contract never raises it)
 
 ### 6.2 Finding
 
@@ -140,11 +140,11 @@ Do not expose an ambiguous `safe=True` or `success=True` as a synonym for any of
 
 APPLIED must never be converted to ABORTED because owners may already hold the effect. An APPLIED operation may be finalized as COMMITTED only when the durable checkpoint proves the local bookkeeping effect at or beyond the recorded revision, all owner invariants pass, all operation/journal/evidence checks pass, and no unresolved finding exists. This finalization changes bookkeeping only.
 
-For `ingest_result`, COMMITTED means the command outcome and local bookkeeping are durably recorded; it does not mean the task result was accepted or the worker succeeded. A completed/rejected command may be COMMITTED with `accepted=False` only when its inner result-commit envelope proves complete compensation. The outer operation and inner result-commit state machines must be cross-validated.
+For `ingest_result` only, COMMITTED means the command outcome and local bookkeeping are durably recorded; it does not mean the task result was accepted or the worker succeeded. A completed/rejected command may be COMMITTED with `accepted=False` only when its inner result-commit envelope proves complete compensation. The outer operation and inner result-commit state machines must be cross-validated.
 
 ### 7.2 Result-commit envelope
 
-The result-commit envelope is a sub-protocol of the enclosing `ingest_result` operation, not a second unrelated task log. Every marker must carry the outer `op_id` and canonical request/result digest references. The validator must join the inner envelope to the outer operation row and enforce the cross-protocol matrix in §8.3.
+The result-commit envelope is a sub-protocol of the enclosing `ingest_result` operation, not a second unrelated task log. Every marker must carry the outer `op_id` and canonical request/result digest references. The validator must join the inner envelope to the outer operation row and enforce the cross-protocol matrix in §8.3. The matrix applies exclusively when the outer operation row has `kind == ingest_result`. A result-commit marker attached to any other operation kind is `RESULT_ENVELOPE_OPERATION_MISMATCH`; non-ingestion operation kinds are validated only by §8.2 and must not be required to have an inner result envelope.
 
 | Current state | Event | Next state | Retry policy |
 |---|---|---|---|
@@ -154,7 +154,7 @@ The result-commit envelope is a sub-protocol of the enclosing `ingest_result` op
 | PREPARED | result_commit_aborted with absent, legacy, unversioned, incomplete, false or malformed owner proof | UNRESOLVED_ABORT | No retry; manual review |
 | COMMITTED | any later prepare | invalid | Terminal |
 
-A historical boolean such as compensation_succeeded=true is never sufficient proof, including when it is a strict JSON boolean. COMPENSATED_ABORT requires a versioned, schema-validated per-owner compensation record bound to the exact outer op_id, task/agent identity, request hash and result digest. The record must enumerate every local owner touched by ingestion, identify its pre-operation snapshot/version and post-compensation snapshot/version, and carry a mechanically verifiable outcome for each owner. Missing owner coverage, legacy/unversioned records, unknown owner types, snapshot mismatch or unverifiable restoration produce UNRESOLVED_ABORT. Existing historical true markers remain untrusted and are not upgraded by inference. The current implementation restores cycle state but does not restore or compare the scheduler after a failing finish call. AgentScheduler.finish() mutates task status/outcome before refreshing blocked dependents, while the durable checkpoint reconstructs scheduler state from cycle dispatch records and stores only max_parallel in extras. A failure after scheduler mutation can therefore leave live scheduler state divergent while the checkpoint contains the rolled-back dispatch state. The compensation proof must be generated from owner snapshots/validated owner APIs, never from a reason string or a post-restart reconstruction. It does not prove external work did not occur.
+A historical boolean such as compensation_succeeded=true is never sufficient proof, including when it is a strict JSON boolean. COMPENSATED_ABORT requires a versioned, schema-validated per-owner compensation record bound to the exact outer op_id, task/agent identity, request hash and result digest. The record schema is fixed for this contract: `proof_version` is the strict non-bool integer `1`; `owners` is a closed map with exactly the required keys `cycle_state` and `scheduler` for the current `ingest_result` implementation; unknown/missing owner keys are rejected. Each owner entry contains `owner_type`, `before_revision`, `before_digest`, `after_revision`, `after_digest`, and `restored` (strict boolean). `owner_type` must equal its map key, revisions must be strict non-bool integers, digests must be lowercase SHA-256 hex of the canonical owner snapshot, and `restored` must be strict `true`. The producer captures both snapshots before mutation and after compensation through the owning component's validated snapshot API. For each owner, the post-compensation digest must equal its pre-operation digest and the revision transition must match that owner's documented rollback semantics. The outer envelope must include the same `proof_version`, owner set and proof digest. Scheduler coverage is mandatory even if a particular code path claims not to have changed it: unchanged must be proved by equal before/after canonical digests. The required owner set may change only by a new contract version and explicit migration rule. Missing owner coverage, legacy/unversioned records, unknown owner types, snapshot mismatch or unverifiable restoration produce UNRESOLVED_ABORT. Existing historical true markers remain untrusted and are not upgraded by inference. The current implementation restores cycle state but does not restore or compare the scheduler after a failing finish call. AgentScheduler.finish() mutates task status/outcome before refreshing blocked dependents, while the durable checkpoint reconstructs scheduler state from cycle dispatch records and stores only max_parallel in extras. A failure after scheduler mutation can therefore leave live scheduler state divergent while the checkpoint contains the rolled-back dispatch state. The compensation proof must be generated from owner snapshots/validated owner APIs, never from a reason string or a post-restart reconstruction. It does not prove external work did not occur.
 
 A retry after a validated compensated abort means only local re-ingestion of the same durable validated result request. It must never rerun the worker or any external action. The enclosing `ingest_result` operation row already stores the full result request; the result-commit envelope must be linked to that operation via `op_id` and canonical request/result digest. A new ingestion attempt uses a new outer `op_id`, while preserving the same task/agent identity and result digest; reusing the old committed op_id returns its cached outcome and is not a retry. If the durable result cannot be recovered and verified, the case remains unresolved and no worker replay is allowed.
 
@@ -194,11 +194,13 @@ For every operation row:
 
 ### 8.3 Result-commit validator
 
+This validator and its outer × inner matrix apply only to an operation whose stored `kind` is exactly `ingest_result`. For every other kind, any attached result-commit envelope is `RESULT_ENVELOPE_OPERATION_MISMATCH`; absence of an envelope is normal and must not block an otherwise valid operation.
+
 - One shared pure state-machine validator used by RecoveryManager adapter, CycleRuntime adapter, journal_integrity, journal_commit_inspector and RecoveryAudit.
 - Snapshot the scheduler before result finalization. After an exception, verify the scheduler is unchanged or restore it through a validated owner API; if neither can be proven, compensation is false/unresolved.
 - Require a versioned per-owner compensation proof bound to the enclosing operation and result digest. Validate exact owner coverage and pre/post state evidence. A strict aggregate boolean may be derived from this validated record, but a standalone boolean (including historical true) is insufficient. Never parse human-readable reason text.
 - Bind every result-commit envelope to its enclosing `ingest_result` operation using `op_id`, request hash and result digest.
-- Enforce the complete outer-operation × inner-result-envelope matrix below. `external_outcome_status` remains UNKNOWN for every combination unless independently verified evidence exists; none of these local states establish external truth.
+- Enforce the complete outer-operation × inner-result-envelope matrix below only for `kind=ingest_result`. The `accepted` field must be a strict JSON boolean. Missing, null, numeric, string or other non-boolean values produce `MALFORMED_ACCEPTED_FLAG` and `RECOVERY_REFUSED`. `APPLIED × COMMITTED` is eligible for bookkeeping finalization only when `accepted is True`; `accepted is False` or malformed/missing accepted state is `RECOVERY_REFUSED` and no finalization write is permitted. C05 always returns `external_outcome_status=UNKNOWN`; this contract never raises it, even if a local receipt or attached evidence appears persuasive.
 
 | Outer operation | Inner envelope | Classification | Rule |
 |---|---|---|---|
@@ -209,7 +211,7 @@ For every operation row:
 | PREPARED | UNRESOLVED_ABORT | REVIEW_REQUIRED | Preserve unresolved state |
 | APPLIED | absent | REVIEW_REQUIRED | Outer applied without any inner envelope; no inferred outcome |
 | APPLIED | PREPARED | REVIEW_REQUIRED | Outer apply without inner terminal marker; no retry or finalization |
-| APPLIED | COMMITTED | BOOKKEEPING_FINALIZATION_CANDIDATE | Only after all validators prove the accepted local bookkeeping effect |
+| APPLIED | COMMITTED | BOOKKEEPING_FINALIZATION_CANDIDATE | Only when `kind=ingest_result`, `accepted is True` (strict bool), and all validators prove the local bookkeeping effect; otherwise RECOVERY_REFUSED and no write |
 | APPLIED | COMPENSATED_ABORT | REVIEW_REQUIRED | Rejected command lacks durable outer command outcome; do not silently infer it |
 | APPLIED | UNRESOLVED_ABORT | REVIEW_REQUIRED | Partial/uncertain local effect blocks finalization |
 | COMMITTED (accepted=True) | absent | RECOVERY_REFUSED | Accepted outer command has no inner commit proof |
@@ -222,6 +224,7 @@ For every operation row:
 | COMMITTED (accepted=False) | COMMITTED | RECOVERY_REFUSED | Rejected outer outcome contradicts committed inner result |
 | COMMITTED (accepted=False) | COMPENSATED_ABORT | CLEAN_BOOKKEEPING | Legal rejected-command outcome only with valid versioned per-owner proof; never task success |
 | COMMITTED (accepted=False) | UNRESOLVED_ABORT | RECOVERY_REFUSED | Outer commit cannot hide unresolved inner effects |
+| COMMITTED (accepted is not a strict boolean) | any inner state | RECOVERY_REFUSED | `MALFORMED_ACCEPTED_FLAG`; do not coerce or infer acceptance |
 | ABORTED | absent | REVIEW_REQUIRED | Abort marker may have been lost; retain unresolved outcome |
 | ABORTED | PREPARED | REVIEW_REQUIRED | Lost/missing inner abort marker; outer abort does not prove inner compensation |
 | ABORTED | COMMITTED | RECOVERY_REFUSED | Contradictory terminal states |
@@ -278,6 +281,8 @@ Exact mapping of every emitted finding code to this table is a mandatory pre-imp
 
 ## 10. Preview/confirm protocol
 
+An expiry boundary is generated by the server's trusted clock authority; client clocks/timestamps are never authoritative. A proposal expires when `server_now >= expires_at`.
+
 A proposal must bind:
 - proposal ID unique within the cycle and idempotency key unique within the cycle (database uniqueness on `(cycle_id, idempotency_key)`); a key observed in another cycle must never return or mutate that other cycle's decision;
 - an immutable server-derived normalized request; client-supplied write sets/event lists are never authoritative;
@@ -292,7 +297,7 @@ A proposal must bind:
 - expected post-confirm classification;
 - expiry/validity boundary.
 
-Confirmation must begin `BEGIN IMMEDIATE`, re-read the database and independently recompute the allowed write set from the stored typed request and current policy. It must ignore/reject any client-supplied list of records/events to write. Compare all bound values, including expiry (current time must be strictly before the expiry boundary), generation, revision, journal head, issue fingerprint, evidence status, schema and policy. Any mismatch or expired proposal returns `STALE_PROPOSAL` and writes nothing; do not silently rebase a human decision. The idempotency key is unique within the cycle and cannot resolve to a decision from another cycle. The post-confirm classification and remaining findings must be computed from the transaction's resulting state before the transaction exits; if a consistent classification cannot be produced, roll back.
+Confirmation must begin `BEGIN IMMEDIATE`, obtain one trusted server-side UTC timestamp from the database/runtime clock authority (never from a client-supplied timestamp), re-read the database and independently recompute the allowed write set from the stored typed request and current policy. It must ignore/reject any client-supplied list of records/events to write. Compare all bound values, including expiry using that single trusted server timestamp (the proposal is valid only while `server_now < expires_at`; at or after expiry it is stale), generation, revision, journal head, issue fingerprint, evidence status, schema and policy. Client timestamps are informational only and cannot extend validity. Any mismatch or expired proposal returns `STALE_PROPOSAL` and writes nothing; do not silently rebase a human decision. The idempotency key is unique within the cycle and cannot resolve to a decision from another cycle. The post-confirm classification and remaining findings must be computed from the transaction's resulting state before the transaction exits; if a consistent classification cannot be produced, roll back.
 
 The transaction appends one immutable resolution-decision event and writes the idempotency record atomically. Unique constraints protect `(cycle_id, proposal_id)` and `(cycle_id, idempotency_key)`. A retry after ambiguous client response returns the existing decision without appending another. If any write fails, the whole transaction rolls back.
 
@@ -313,7 +318,7 @@ No action may use private/account data or the operator's identity/style for mode
 - Define explicit maximum events, operations, evidence rows, payload bytes and wall-clock budget.
 - Every query is deterministic and paginated; cursors bind to the journal head.
 - If the scan budget is exceeded, return INCOMPLETE_SCAN with the last verified cursor and do not produce a clean result.
-- Use `BEGIN IMMEDIATE` for confirmation and preserve checkpoint generation CAS.
+- Use `BEGIN IMMEDIATE` for confirmation and preserve checkpoint generation CAS. The same transaction/lock barrier is mandatory for automatic bookkeeping finalization.
 - Two different proposals based on the same generation cannot both mutate it.
 - Two processes confirming the same proposal/idempotency key produce one decision.
 - Multi-host/distributed transactions are out of scope.
@@ -341,7 +346,7 @@ No wholesale rewrite, no deletion of historical records, no arbitrary repair scr
 | T02 | Operation kind/hash changed in row or prepare marker | MARKER_IDENTITY_MISMATCH |
 | T03 | Operation result changed without matching result digest | RESULT_DIGEST_MISMATCH |
 | T04 | Applied/terminal marker kind differs from row | MARKER_KIND_MISMATCH |
-| T05 | Missing/duplicate/orphan operation marker | Recovery refused or review required |
+| T05 | Missing/duplicate/orphan operation marker | Orphan/duplicate/terminal-without-prepare or contradictory terminal marker: `RECOVERY_REFUSED` + `non_resolvable=true`; a single missing non-terminal marker with an otherwise valid chain: `REVIEW_REQUIRED` + `non_resolvable=false` |
 | T06 | Result abort with a versioned per-owner compensation proof then retry | Accepted only under retry policy and fresh owner validation; historical standalone boolean true is unresolved |
 | T07 | Result abort false/missing/null/string/malformed then retry | UNRESOLVED_ABORT; retry rejected |
 | T08 | Result commit then a new prepare for the same task/envelope identity | DUPLICATE_PREPARE; retry rejected. DUPLICATE_TERMINAL is reserved for a duplicate terminal marker, not a prepare after terminal. |
@@ -389,7 +394,7 @@ C05 may be marked complete only when:
 C05 must preserve autonomous operation without hiding critical uncertainty.
 
 - A `CLEAN_BOOKKEEPING` inspection requires no operator prompt.
-- A deterministic APPLIED bookkeeping finalization may run automatically only through a dedicated internal mutation step after the complete read-only validator returns no blocking findings and proves the checkpoint/revision/owner invariants. It must not be hidden inside `inspect_cycle()`; it must append its own operation/journal marker and be reported as `BOOKKEEPING_FINALIZED`.
+- A deterministic APPLIED bookkeeping finalization may run automatically only through a dedicated internal mutation step after the complete read-only validator returns no blocking findings and proves the checkpoint/revision/owner invariants. Before writing, it must begin `BEGIN IMMEDIATE`, re-read the current cycle/checkpoint, and recompute generation, revision, journal head sequence/hash, operation kind/state, `accepted is True`, owner snapshots and all validator results under that same transaction. These values must match the inspected candidate; otherwise return `STALE_FINALIZATION_CANDIDATE` with zero writes. It must append its own operation/journal marker and be reported as `BOOKKEEPING_FINALIZED`.
 - `inspect_cycle()` and `preview_resolution()` remain strictly read-only.
 - Non-critical findings may remain in the local review queue with bounded retries/deferral; do not interrupt the user for routine bookkeeping.
 - Critical integrity failures, unresolved external outcomes that block a requested action, stale/contradictory records, or any decision that requires human interpretation may be surfaced for explicit review.
@@ -411,7 +416,7 @@ Add tests proving same-op-id replay returns the cached outcome, a new op_id can 
 
 ## 18. Additional adversarial edge cases from independent review
 
-These cases extend T01–T30; they do not replace them.
+These cases extend T01–T30; they do not replace them. The current matrix contains T01–T48.
 
 | ID | Scenario | Required outcome |
 |---|---|---|
@@ -420,12 +425,19 @@ These cases extend T01–T30; they do not replace them.
 | T33 | Human-readable reason contains needs_reconciliation or compensation succeeded as a substring | No state decision from text; explicit typed fields/proofs control commit and compensation |
 | T34 | Unknown event type with an otherwise valid journal hash chain | RECOVERY_REFUSED; unknown event is not silently ignored |
 | T35 | Evidence row recorded_seq points to a different event while row-local checksum is valid | EVIDENCE_HISTORY_INVALID |
-| T36 | Proposal is expired at confirmation boundary | STALE_PROPOSAL; zero writes |
+| T36 | Proposal is expired at confirmation boundary, using trusted server clock (including exact equality) | STALE_PROPOSAL; zero writes |
 | T37 | Client tampers with proposal write-set/event list | Server recomputes write set from typed request and policy; tampering rejected, no unauthorized writes |
 | T38 | Same idempotency key is presented in a different cycle | No cross-cycle result reuse; reject as unknown/stale/conflict without reading or mutating the other cycle's decision |
 | T39 | Outer ABORTED while inner result marker is absent/PREPARED because abort-marker append failed | REVIEW_REQUIRED; retain the dangling inner state; never infer compensation or replay worker |
 | T40 | Reopen database after scheduler mutation-then-raise and state rollback; reconstruct scheduler from checkpoint | Reconstructed scheduler does not prove compensation; durable owner proof absent means UNRESOLVED_ABORT |
 | T41 | Duplicate result-commit terminal marker after a valid prepare+terminal sequence | DUPLICATE_TERMINAL; terminal without any prepare remains TERMINAL_WITHOUT_PREPARE; all inspectors agree |
+| T42 | Version-1 compensation proof omits scheduler owner or has wrong owner type/digest/revision | UNRESOLVED_ABORT; no retry/T29; proof must include exact `cycle_state` and `scheduler` owner entries |
+| T43 | Apply cross-protocol matrix to a non-`ingest_result` operation kind | Normal operation validated without inner envelope; any attached result envelope yields RESULT_ENVELOPE_OPERATION_MISMATCH |
+| T44 | `APPLIED × COMMITTED` with accepted=False, missing or non-boolean accepted | RECOVERY_REFUSED; zero finalization writes |
+| T45 | C05 inspection/ATTACH_EVIDENCE receives apparently independent receipt or acknowledgement | `external_outcome_status` remains UNKNOWN |
+| T46 | Automatic finalization races after inspection with generation/revision/journal-head change | `STALE_FINALIZATION_CANDIDATE`; zero writes |
+| T47 | Proposal confirmation uses client clock ahead/behind or exactly at expiry | Trusted server clock decides; `server_now >= expires_at` is STALE_PROPOSAL |
+| T48 | Compute request digest in two validators | Both call the same canonical `_canonical` serialization and `LocalEventStore.request_hash`; no independent digest algorithm |
 
 Historical records with legacy boolean compensation flags are untrusted regardless of their truth value. Migration must preserve them as historical observations, not synthesize per-owner proof. A successful current implementation must never infer an owner restoration from a post-restart scheduler reconstruction because that reconstruction may have discarded the divergent live state.
 
@@ -433,4 +445,4 @@ Historical records with legacy boolean compensation flags are untrusted regardle
 
 ready_for_operator_review is a compatibility/display field only. It may be true only when the canonical result is CLEAN_BOOKKEEPING and the scan is complete; it never authorizes resume, worker execution, external retry or claim promotion. Adapters must set it false for every other classification, including BOOKKEEPING_FINALIZATION_CANDIDATE, REVIEW_REQUIRED, RECOVERY_REFUSED and INCOMPLETE_SCAN.
 
-external_outcome_status remains UNKNOWN after operator acknowledgement, local receipt attachment or local result ingestion. It can become KNOWN only through a separately specified, policy-approved independent evidence verifier; that verifier is outside C05 and must not be inferred from ATTACH_EVIDENCE.
+external_outcome_status is always UNKNOWN in every C05 inspection and response. C05 never changes it to KNOWN, including after operator acknowledgement, local receipt attachment, `ATTACH_EVIDENCE`, or local result ingestion. Any future independent evidence verifier is a separate contract and implementation outside C05; its result must not be represented as a C05 mutation.

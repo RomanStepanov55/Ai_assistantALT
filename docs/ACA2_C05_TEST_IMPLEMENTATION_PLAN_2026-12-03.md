@@ -7,7 +7,7 @@ Parent: [C05 Recovery Integrity Contract](ACA2_C05_RECOVERY_INTEGRITY_CONTRACT_2
 
 ## 1. Purpose
 
-Translate the 48-case C05 acceptance matrix into an implementation-ready pytest structure. This plan is intentionally separate from runtime implementation. It can be independently reviewed before code changes begin.
+Translate the 53-case C05 acceptance matrix into an implementation-ready pytest structure. This plan is intentionally separate from runtime implementation. It can be independently reviewed before code changes begin.
 
 Baseline reference only: GitHub Actions run 3 reported **672 tests in 13.65s** on Python 3.12.16. This is not a result of this plan/review pass. Preserve that baseline and add the C05 tests; do not delete or weaken existing coverage.
 
@@ -18,11 +18,11 @@ These are proposed new test modules, not existing APIs:
 | Proposed test module | Contract cases | Primary responsibility |
 |---|---|---|
 | `tests/test_operation_journal_integrity.py` | T01–T05 | Operation row ↔ journal binding, request hash, kind, result digest, marker cardinality/order |
-| `tests/test_result_commit_state_machine.py` | T06–T09, T25–T30, T42–T45 | Compensation proof schema/owner coverage, retry parity, scheduler partial mutation, ingest_result-only outer/inner protocol linkage and external-truth boundary |
+| `tests/test_result_commit_state_machine.py` | T06–T09, T25–T30, T42–T45, T49 | Compensation proof schema/owner coverage, retry parity, scheduler partial mutation, ingest_result-only outer/inner protocol linkage and external-truth boundary |
 | `tests/test_evidence_journal_integrity.py` | T10–T11 | Evidence row ↔ marker checksum/status chain |
 | `tests/test_checkpoint_integrity.py` | T12–T14 | Legacy/runtime parity, anchor binding, strict schema/generation/revision |
-| `tests/test_runtime_recovery_fail_closed.py` | T15–T18 | Malformed statuses/types, multi-finalization protocol, snapshot identity |
-| `tests/test_reconciliation_proposals.py` | T19–T21, T36–T38, T47–T48 | Preview staleness, trusted server expiry, idempotency, concurrent confirmation, crash boundaries and canonical digest parity |
+| `tests/test_runtime_recovery_fail_closed.py` | T15–T18, T50–T51 | Malformed statuses/types, multi-finalization protocol, snapshot identity |
+| `tests/test_reconciliation_proposals.py` | T19–T21, T36–T38, T47–T48, T53 | Preview staleness, trusted server expiry, idempotency, concurrent confirmation, crash boundaries and canonical digest parity |
 | `tests/test_recovery_no_external_replay.py` | T22 | Repeated inspection/recovery never invokes workers/tools/network callbacks |
 | `tests/test_claim_truth_separation.py` | T23 | Execution bookkeeping never promotes unsupported claims |
 | `tests/test_recovery_scan_limits.py` | T24 | Bounded scan returns INCOMPLETE, never CLEAN |
@@ -147,17 +147,22 @@ Each case should assert the finding code, affected op_id, relevant sequence refe
 - T40: part of T25/T30's crash fixture: after scheduler mutation-then-raise and state rollback, close/reopen SQLite and reconstruct scheduler; assert reconstructed state is not accepted as per-owner compensation proof.
 
 - T41: append a valid prepare + committed terminal + second terminal for the same task. Assert DUPLICATE_TERMINAL. In a separate fixture with terminal and no prepare, assert TERMINAL_WITHOUT_PREPARE. Run both through every compatibility inspector and require identical canonical codes.
-- T42: build a proof_version=1 record that omits scheduler, uses an unknown owner key, wrong owner_type, wrong digest, mismatched revision or false restored flag. Every case is UNRESOLVED_ABORT; no retry/T29. Positive fixture must include exactly cycle_state and scheduler.
+- T42: build a proof_version=1 record that omits scheduler, uses an unknown owner key, wrong owner_type, wrong digest, mismatched revision or false restored flag. Every case is UNRESOLVED_ABORT; no retry/T29. Positive fixture must include exactly cycle_state and scheduler. Also assert that `before_revision` and `before_digest` are fixed in the preceding `result_commit_prepared` marker, not first supplied by the abort.
 - T43: validate initialize and other non-ingest_result operations without an inner result envelope; attach one deliberately and assert RESULT_ENVELOPE_OPERATION_MISMATCH.
 - T44: for APPLIED × COMMITTED use accepted=False, missing, null, integer and string values; assert RECOVERY_REFUSED and zero finalization writes. Strict True is the only eligible accepted value.
 - T45: attach a local receipt/acknowledgement through ATTACH_EVIDENCE; assert C05 inspection always reports external_outcome_status UNKNOWN.
 - T46: inspect an eligible APPLIED candidate, then mutate generation/revision/journal head before the finalization transaction; assert the internal finalizer rechecks under BEGIN IMMEDIATE and returns STALE_FINALIZATION_CANDIDATE with zero writes.
 - T47: set client clock before/after expiry and server clock exactly at expiry; only trusted server time decides, with server_now >= expires_at returning STALE_PROPOSAL.
 - T48: compare request digest produced by all validators for the same canonical payload; both must use the exact LocalEventStore.request_hash/_canonical path and reject alternate serialization.
+- T49: attempt self-certification by placing matching before/after digests only in the abort marker, using a post-reopen reconstructed scheduler, supplying a forged after_digest, or changing the prepare baseline. Every variant must fail to establish COMPENSATED_ABORT. Positive path: validator captures owner baselines before mutation in `result_commit_prepared`, then obtains live owner snapshots under owner locks and the same `BEGIN IMMEDIATE` transaction after rollback, computes after digests itself, and accepts only exact digest equality plus the owner API's typed revision delta (0 for unchanged or +2 for one mutation plus one rollback write).
+- T50: create a cycle containing a valid PREPARED × absent or PREPARED × PREPARED operation pair alongside otherwise clean records. Cycle aggregation must emit CYCLE_HAS_IN_PROGRESS_OPERATION and never CLEAN_BOOKKEEPING. Extend T17: after one candidate is finalized and the next fails, assert PARTIAL_FINALIZATION/REVIEW_REQUIRED and no cycle-level CLEAN.
+- T51: exercise automatic finalization for non-ingest APPLIED operations. Missing `accepted` is valid for non-ingest and must not be coerced to True; any `accepted` field on a non-ingest operation yields UNEXPECTED_ACCEPTED_FIELD/RECOVERY_REFUSED. For ingest_result, only strict JSON True is eligible.
+- T52: table-drive every registered finding code against the closed policy map; assert each code has exactly one classification/resolution. Assert CROSS_PROTOCOL_STATE_MISMATCH is always RECOVERY_REFUSED, OUTER_INNER_STATE_INCOMPLETE is always REVIEW_REQUIRED, and an unknown code defaults only to RECOVERY_REFUSED (never STOP_AND_REVIEW).
+- T53: persist `expires_at_utc_epoch_seconds` as a strict non-bool integer; reject strings, floats and bools. Under one `BEGIN IMMEDIATE`, obtain exactly one SQLite UTC epoch-seconds timestamp and assert it alone decides expiry at equality and after equality; no runtime/client clock or second read is consulted.
 
 Every test uses a real temporary SQLite file, closes/reopens where indicated, and asserts no worker/tool/network callback. T25/T30 and T40 must not use a FakeStore for the recovery decision.
 
-### 5.10 Source ownership for T31–T48
+### 5.10 Source ownership for T31–T53
 
 | Cases | Test module | Existing source/owner under test |
 |---|---|---|
@@ -172,6 +177,11 @@ Every test uses a real temporary SQLite file, closes/reopens where indicated, an
 | T41 | `tests/test_journal_commit_inspector.py`, `tests/test_result_commit_state_machine.py` | `brain/journal_commit_inspector.py`, canonical result-commit state machine |
 | T43–T45 | `tests/test_result_commit_state_machine.py` | `brain/cycle_runtime.py`, `brain/result_ingestion.py`, C05 `external_outcome_status` policy |
 | T46 | `tests/test_cycle_runtime.py`, `tests/test_reconciliation_proposals.py` | proposed policy-gated finalizer and checkpoint/journal snapshot barrier |
+| T49 | `tests/test_result_commit_state_machine.py` | `brain/result_ingestion.py`, `brain/cycle_runtime.py`, `brain/local_event_store.py`; prepare-time baseline and live owner snapshot APIs |
+| T50 | `tests/test_cycle_runtime.py`, `tests/test_recovery_audit.py` | cycle aggregate classifier, open-operation enumeration and partial-finalization outcome |
+| T51 | `tests/test_cycle_runtime.py`, `tests/test_operation_journal_integrity.py` | kind-aware automatic finalizer; ingest_result-only accepted predicate |
+| T52 | `tests/test_recovery_audit.py`, `tests/test_operation_journal_integrity.py` | closed finding-code registry and single canonical finding policy |
+| T53 | `tests/test_reconciliation_proposals.py` | SQLite confirmation transaction and strict UTC epoch-seconds expiry schema |
 
 ## 6. Test implementation order
 
@@ -200,4 +210,4 @@ DeepSeek's future task is to adversarially review this test implementation plan 
 
 ## 9. Status boundary
 
-No test code for these 48 C05 contract cases has been written. The current 672-test suite is a baseline only. C05 implementation remains blocked on independent review and contract freeze.
+No test code for these 53 C05 contract cases has been written. The current 672-test suite is a baseline only. C05 implementation remains blocked on independent review and contract freeze.

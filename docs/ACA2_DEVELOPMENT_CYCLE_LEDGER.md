@@ -617,3 +617,8 @@ Contract acceptance matrix expanded to 30 cases. Design only; no C05 runtime cod
 ### 2026-12-03 — C05 autonomy/retry policy refined
 
 Updated the contract to distinguish read-only inspection from a separate internal deterministic bookkeeping-finalization gate. Routine clean cases do not prompt the owner; critical or ambiguous findings do. Compensated result retry requires a new op_id and the same verified durable result digest; the old committed op_id returns cached outcome and no worker is replayed.
+
+
+### 2026-12-03 — C05 adversarial test plan
+
+Created `docs/ACA2_C05_TEST_IMPLEMENTATION_PLAN_2026-12-03.md`, mapping contract cases T01–T30 to proposed pytest modules, real SQLite fixtures, crash/multiprocess checks, existing tests to extend and implementation order. Design only; no C05 tests implemented. DeepSeek's future task is to adversarially review this plan after external source/contract review.

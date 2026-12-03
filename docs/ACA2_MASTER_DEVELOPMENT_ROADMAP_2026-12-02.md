@@ -518,3 +518,6 @@ C05 scheduler proof refinement: current AgentScheduler.snapshot() omits _counter
 
 
 C05 proof durability refinement: result_commit_prepared must persist full canonical before-snapshot payloads plus validator-computed digests for both owners before mutation. The abort marker stores validator-observed after-snapshot payloads plus computed digests. Reopen may verify stored proof bytes but may not generate live-owner proof from reconstructed state. T49 covers prepare/abort snapshot payload integrity; no runtime/test implementation changed.
+
+
+C05 scheduler proof completeness: compensation_snapshot includes a canonical task_specs_digest (task_id, description, dependencies, required_capabilities, priority) in addition to tasks, assignment IDs, counter and max_parallel. The referenced BudgetManager must remain unchanged during ingest_result compensation; future budget mutation requires a separate owner proof. T49 covers both.

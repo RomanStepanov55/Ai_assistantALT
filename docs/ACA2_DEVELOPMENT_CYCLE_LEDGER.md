@@ -747,3 +747,8 @@ Source call-graph review found nested scheduler calls (ready_tasks → dependenc
 ### 2026-12-03 — C05-SRC-28 scheduler configuration binding
 
 Source review confirmed AgentScheduler.max_parallel and budget are public, directly rebindable attributes. A scheduler lock cannot serialize direct assignment; a changed budget reference invalidates identity proof and changed max_parallel invalidates the configuration guard. Contract requires read-only configuration for C05 or a lock-aware API unavailable during a compensation lease. T57 covers direct assignment, object swap and task-spec digest stability. Docs only; no tests run; C05 remains NOT FROZEN.
+
+
+### 2026-12-03 — C05-SRC-29/30 outer lock lease and TOCTOU
+
+Tracing `CycleRuntime.ingest_result()` → `_run()` → `ingest_agent_result()` revealed that outer `operation_prepared` is written before the mutation callback. Locking only inside result ingestion is too late; the owner lease must start before `_run()` and remain through inner markers, outer checkpoint persistence and outer terminal marker. The preconditions read by result ingestion must be revalidated from the exact locked snapshots before mutation. C05 contract and T58/T59 now specify this. No runtime/test source changed; no concurrency exploit run; C05 remains NOT FROZEN.

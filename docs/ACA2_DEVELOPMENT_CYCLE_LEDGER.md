@@ -742,3 +742,8 @@ A fifth source pass re-read CognitiveStateManager, AgentScheduler, BudgetManager
 ### 2026-12-03 — C05-SRC-27 nested-lock deadlock condition
 
 Source call-graph review found nested scheduler calls (ready_tasks → dependency_ready → _refresh_blocked; assign/finish/cancel/status → _refresh_blocked) and BudgetManager.consume → check. Independent non-reentrant lock wrappers would self-deadlock. The contract now requires reentrant mutexes or private locked helpers; T56 exercises the nested call graph under a bounded timeout. Potential implementation hazard only; no runtime/test changes or tests run; C05 remains NOT FROZEN.
+
+
+### 2026-12-03 — C05-SRC-28 scheduler configuration binding
+
+Source review confirmed AgentScheduler.max_parallel and budget are public, directly rebindable attributes. A scheduler lock cannot serialize direct assignment; a changed budget reference invalidates identity proof and changed max_parallel invalidates the configuration guard. Contract requires read-only configuration for C05 or a lock-aware API unavailable during a compensation lease. T57 covers direct assignment, object swap and task-spec digest stability. Docs only; no tests run; C05 remains NOT FROZEN.

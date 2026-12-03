@@ -309,3 +309,26 @@ The current AgentScheduler call graph contains nested calls that will become re-
 **Required policy:** make `max_parallel` and the BudgetManager binding immutable after construction (private backing fields plus read-only properties), or expose explicit reconfiguration APIs that acquire the scheduler lock and are forbidden while a C05 ingestion/compensation lease is held. C05 itself should not reconfigure either value. T57 must attempt direct assignment/rebinding while the proof lock is held and assert it is rejected or serialized through an authorized locked API; a budget-reference swap must make compensation UNRESOLVED_ABORT. Also assert `task_specs_digest` cannot change without the scheduler lock (TaskSpec itself is already frozen with tuple fields).
 
 No runtime or test code was changed. This is a source/contract boundary gap, not a reproduced race.
+
+
+### C05-SRC-29 — The outer operation protocol currently writes SQLite before the C05 owner-lock lease
+
+**Classification:** confirmed source ordering gap between the current CycleRuntime wrapper and the proposed lock-order contract.
+
+`CycleRuntime.ingest_result()` calls `_run()` at `brain/cycle_runtime.py:673`. `_run()` writes `operation_prepared` through `store.prepare_operation()` at line 252 before it invokes the mutation callback at line 268. The callback then reaches `ingest_agent_result()`, which appends the inner `result_commit_prepared` marker at `brain/result_ingestion.py:117`, performs owner mutations and appends the inner terminal marker. After the callback returns, `_run()` still writes `operation_applied`, persists the durable checkpoint and commits the outer operation at lines 291–310. If the owner locks are acquired only inside `ingest_agent_result()`/the mutation callback, the outer SQLite prepare already occurred before the locks, violating cycle_state → scheduler → budget → SQLite. Releasing locks when the inner ingestion function returns would also leave the outer checkpoint persistence/commit outside the owner lease.
+
+**Required policy:** acquire the cycle_state, scheduler and budget locks before entering `_run()` and before `prepare_operation()`. Retain the same lease across outer prepare, locked precondition revalidation, inner result prepare, owner mutation/compensation, inner terminal marker, outer apply, checkpoint persistence and outer commit/abort terminal write. All owner snapshots and mutations must remain under the lease. No SQLite transaction may be opened before acquiring the owner/dependency locks, and no owner lock may be acquired while a SQLite transaction is held. T58 tests exact ordering and lock lifetime through both successful outer commit and failed compensation/abort.
+
+No runtime code was changed and no lock-order failure was executed; this is a source-confirmed integration-order gap.
+
+### C05-SRC-30 — Ingestion preconditions need revalidation under the same owner lease
+
+**Classification:** contract gap with a source-confirmed time-of-check/time-of-use window.
+
+`CycleRuntime.ingest_result()` builds the outer operation request and writes `operation_prepared` before its mutation callback inspects the current state/scheduler. `ingest_agent_result()` then reads cycle status, duplicate receipt list, agent descriptor, scheduler assignment and dispatch receipt in separate calls. The current implementation has no shared owner lease, so a concurrent lifecycle/dispatch/result mutation can invalidate an earlier precondition before the receipt is written or scheduler is finished. The C05 contract requires live snapshots but does not yet explicitly state that every eligibility condition is re-evaluated from those exact locked snapshots before mutation.
+
+**Required policy:** under the acquired owner/dependency lease, take the canonical cycle_state, scheduler and budget snapshots; revalidate cycle status, task/assignment/agent identity, RUNNING status, duplicate-result/idempotency state, dispatch-assignment parity, task-spec/config digest and budget identity before appending the inner result-commit prepare or mutating any owner. Do not trust any pre-lock snapshot or preflight result. If any condition changed, write a typed refusal with zero owner mutation; do not silently retry or replay the worker. T59 adds race-injection tests that mutate each precondition immediately before lease acquisition and prove the locked revalidation refuses stale input.
+
+AgentDescriptor and TaskSpec are frozen dataclasses, and AgentRegistry.register() is append-only for an existing ID; no mutable descriptor replacement path was observed. Evidence validation counts remain an informational point-in-time summary only and must not be used as proof of claim truth.
+
+No runtime/test code was changed; no concurrent exploit was run.

@@ -219,3 +219,10 @@ C05-SRC-32: the outer owner lease is held while `CycleRuntime._run()` and `_pers
 ## 19. Tenth source condition — runtime collaborator identity
 
 C05-SRC-33: verify that `CycleRuntime.state`, `.scheduler`, `.store`, `.journal`, `.budget`, `.evidence`, `.validator`, `.agents` and `.coordinators` cannot be rebound during an active lease. A lease on one owner set is invalid if methods can be redirected to another object. Also verify the scheduler-only BudgetManager constructor path resolves to the same canonical runtime budget reference instead of leaving `CycleRuntime.budget=None`. T61 must test all reference swaps, both budget construction paths, and `_persist_snapshot()` identity. Distinguish public mutability source fact from any unexecuted race scenario.
+
+
+## 20. Eleventh source condition — same-host multi-process runtime ownership
+
+C05-SRC-34: verify that the per-object owner mutex proposal is not mistaken for cross-process exclusion. Each LocalEventStore opens a separate SQLite connection, and independent CycleRuntime instances have separate in-memory state/scheduler/budget objects. SQLite serializes individual writes but does not serialize owner mutations between _run() transaction boundaries. The contract now requires a local process ownership lease scoped to database/cycle, acquired before owner locks and before outer operation_prepared, automatically released on process termination, and followed by mandatory recovery/reconciliation before a successor runtime can mutate.
+
+Review T62 in the contract and implementation plan. The test must use two real processes, independent owner graphs and separate SQLite connections to the same temporary database. It must prove the second runtime fails before outer prepare/owner mutation while the first owns the lease, process termination releases the lease, and the successor cannot mutate until it has recovered the latest durable checkpoint. No FakeStore or in-process mutex may stand in for the process lease. This condition is a confirmed gap in the proposed boundary; a competing-process corruption has not yet been reproduced. C05 remains NOT FROZEN.

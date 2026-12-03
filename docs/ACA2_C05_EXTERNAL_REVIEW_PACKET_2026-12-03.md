@@ -8,7 +8,7 @@
 - Default branch: `main`
 - **Review branch: `brain-v2`**
 - Latest Grok-reviewed runtime/test snapshot: `3cd6ded27636e02cb909cca99dc11bb37f266cec`
-- Exact documentation snapshot for this review packet: `fc26523a3e6603afcd413a5ad4985cda6b5780d8` (the packet update itself follows in the next commit)
+- Exact documentation snapshot for this review packet: `26d92b3ae0e08ddfeb6315e4ef6758babbe96002` (the packet update itself follows in the next commit)
 - Branch tree: https://github.com/RomanStepanov55/Ai_assistantALT/tree/brain-v2
 - Runtime and test files are unchanged from the reviewed snapshot; all subsequent changes through the documentation snapshot above are documentation-only.
 

@@ -487,3 +487,6 @@ No runtime or test implementation changed; no tests run for this revision. C05 r
 
 
 C05 consistency follow-up: T28 now asserts exact per-cell finding codes. `CROSS_PROTOCOL_STATE_MISMATCH` is refusal-only; incomplete but non-contradictory pairs use separate review-only codes. Removed a duplicate finding-code entry and made expiry comparison field names explicit. Documentation-only; C05 remains not frozen.
+
+
+C05 final policy consistency: malformed compensation proof schema is RECOVERY_REFUSED; absent or unverifiable prepare baseline/live compensation evidence is UNRESOLVED_ABORT / REVIEW_REQUIRED. T42 now tests the exact split, and §9.1 code entries are disjoint. Documentation-only; C05 not frozen.

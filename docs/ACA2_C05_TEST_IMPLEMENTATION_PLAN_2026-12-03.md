@@ -7,7 +7,7 @@ Parent: [C05 Recovery Integrity Contract](ACA2_C05_RECOVERY_INTEGRITY_CONTRACT_2
 
 ## 1. Purpose
 
-Translate the 40-case C05 acceptance matrix into an implementation-ready pytest structure. This plan is intentionally separate from runtime implementation. It can be independently reviewed before code changes begin.
+Translate the 41-case C05 acceptance matrix into an implementation-ready pytest structure. This plan is intentionally separate from runtime implementation. It can be independently reviewed before code changes begin.
 
 Baseline: GitHub Actions run 3 passed **672 tests in 13.65s** on Python 3.12.16. Preserve that baseline and add the C05 tests; do not delete or weaken existing coverage.
 
@@ -146,6 +146,8 @@ Each case should assert the finding code, affected op_id, relevant sequence refe
 - T39: inject failure while appending the inner abort marker so the outer operation becomes ABORTED while inner state remains PREPARED/absent; expect REVIEW_REQUIRED and no compensation inference/replay.
 - T40: part of T25/T30's crash fixture: after scheduler mutation-then-raise and state rollback, close/reopen SQLite and reconstruct scheduler; assert reconstructed state is not accepted as per-owner compensation proof.
 
+- T41: append a valid prepare + committed terminal + second terminal for the same task. Assert DUPLICATE_TERMINAL. In a separate fixture with terminal and no prepare, assert TERMINAL_WITHOUT_PREPARE. Run both through every compatibility inspector and require identical canonical codes.
+
 Every test uses a real temporary SQLite file, closes/reopens where indicated, and asserts no worker/tool/network callback. T25/T30 and T40 must not use a FakeStore for the recovery decision.
 
 ## 6. Test implementation order
@@ -175,4 +177,4 @@ DeepSeek's future task is to adversarially review this test implementation plan 
 
 ## 9. Status boundary
 
-No test code for these 40 C05 contract cases has been written. The current 672-test suite is a baseline only. C05 implementation remains blocked on independent review and contract freeze.
+No test code for these 41 C05 contract cases has been written. The current 672-test suite is a baseline only. C05 implementation remains blocked on independent review and contract freeze.

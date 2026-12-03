@@ -700,3 +700,10 @@ A document-level ID audit found T27 missing from the detailed test plan and T49�
 ### 2026-12-03 — T42 final proof-classification parity
 
 Aligned contract and test-plan T42: malformed proof schema, invalid snapshot source or invalid typed revision transition → RECOVERY_REFUSED; missing/unverifiable baseline or live compensation evidence → UNRESOLVED_ABORT / REVIEW_REQUIRED. Contract §18 and test-plan §5.9 now match exactly.
+
+
+### 2026-12-03 — fourth Grok review reconciled; owner-specific C05 proof
+
+Grok re-reviewed `8e24cffb3c609056f6e46b9d0fe4488c9303cf97` and returned ACCEPT WITH CONDITIONS. Source re-read confirmed CognitiveStateManager exposes a runtime revision incremented by successful update_state calls, while AgentScheduler.snapshot() exposes no revision and restore_from_snapshot() is the available validated restore API. The prior shared 0/+2 rule was replaced with owner-specific proof: cycle_state uses checkpoint-content digest excluding runtime revision and typed update_state call receipts (0 or +2); scheduler uses complete snapshot digest and snapshot/restore_from_snapshot/snapshot verification with no synthetic revision. Explicit adapter mutexes must cover all relevant owner paths; SQLite locks do not substitute. Durable prepare must precede owner mutation; post-compensation live snapshots and abort append occur in one BEGIN IMMEDIATE transaction under both owner locks.
+
+Also closed the remaining finding-code ambiguity with a normative one-code-per-cell T28 table; MISSING_NONTERMINAL_MARKER is T05-only and INCOMPLETE_SCAN has its own registry row. Proposal expiry is now server-generated at preview from one SQLite timestamp plus bounded server TTL; client expiry/TTL fields are rejected, and confirmation uses one SQLite timestamp with equality stale. T42/T49/T52/T53 and test ownership were updated. Documentation only: no runtime or test code changed; no tests run. C05 remains NOT FROZEN pending independent review. Proposed proof APIs/mutexes are not present in current runtime.

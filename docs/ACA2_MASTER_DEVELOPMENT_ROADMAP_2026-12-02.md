@@ -402,3 +402,10 @@ C00 is closed. C05 source/policy audit is now documented in `docs/ACA2_C05_SOURC
 The audit identifies split recovery authority, RecoveryAudit omission of operation/evidence verifiers, incomplete operation-row/journal binding, compensation/retry policy disagreement, shallow legacy envelope accounting, evidence history gaps, checkpoint parity/anchor gaps, malformed status/type handling, multiple decide steps, and audit snapshot identity binding. Positive atomic write properties and no-external-replay boundaries are preserved.
 
 The contract is design-only. No C05 runtime code has been changed. Next gate: independent adversarial review of the exact `brain-v2` branch and contract; reconcile review findings against source, then freeze policy/test matrix before implementation.
+
+
+### C05 external review packet prepared (2026-12-03)
+
+Added `docs/ACA2_C05_EXTERNAL_REVIEW_PACKET_2026-12-03.md`. It identifies the public repository's non-default review branch `brain-v2`, exact revision, branch-specific source links, current contract/audit, relevant tests, and the verified 672-test CI baseline. The previous external reviewer searched the default branch; this packet explicitly corrects that access path.
+
+Next gate: independent adversarial review only. No C05 runtime implementation until the review is reconciled and the finding/policy matrix is frozen.

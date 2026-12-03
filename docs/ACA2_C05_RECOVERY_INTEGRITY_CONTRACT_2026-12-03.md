@@ -53,7 +53,7 @@ Independent external outcome verification requires separate, provenance-bearing 
 |---|---|---|---|
 | Event journal | Append-only `events` chain | None | Verify global sequence, previous hash, event hash, event schema and cycle identity |
 | Operations | Operation marker events | `operations` row | Recompute request/result digests and bind every marker to row identity/state |
-| Result ingestion | Result-commit envelope events | Cycle receipt + scheduler terminal record | Validate one shared state machine and strict compensation flag |
+| Result ingestion | Result-commit envelope events | Cycle receipt + scheduler terminal record | Validate one shared state machine and versioned per-owner compensation proof |
 | Evidence | `evidence_recorded/evidence_updated` events | `evidence_records` row | Replay checksum/status chain and compare final row |
 | Cycle checkpoint | Runtime checkpoint generation and anchor | `runtime_checkpoints` | Canonical checkpoint format after migration |
 | Legacy checkpoint | Historical compatibility only | `checkpoints` | Cross-check with runtime checkpoint while compatibility is retained; then retire reader/table only after migration tests |
@@ -271,7 +271,7 @@ For every operation row:
 | Unknown schema/version | No resolution command | Never guess schema interpretation |
 | Invalid checkpoint checksum or missing required durable record | No resolution command | Never reconstruct missing truth from heuristics |
 | Contradictory terminal markers | No force-commit/force-abort | Never choose a winner without authoritative evidence |
-| False/missing/malformed compensation flag | Keep unresolved; evidence may be attached for investigation | Never treat as compensated or retryable |
+| False/missing/malformed/legacy compensation flag or missing per-owner proof | Keep unresolved; evidence may be attached for investigation | Never treat as compensated or retryable |
 | Incomplete bounded scan | DEFER_REVIEW only if the case is retained as unresolved | Never classify partial scan CLEAN |
 
 Exact mapping of every emitted finding code to this table is a mandatory pre-implementation artifact. Unmapped codes default to non-resolvable STOP_AND_REVIEW.
@@ -294,7 +294,7 @@ A proposal must bind:
 
 Confirmation must begin `BEGIN IMMEDIATE`, re-read the database and independently recompute the allowed write set from the stored typed request and current policy. It must ignore/reject any client-supplied list of records/events to write. Compare all bound values, including expiry (current time must be strictly before the expiry boundary), generation, revision, journal head, issue fingerprint, evidence status, schema and policy. Any mismatch or expired proposal returns `STALE_PROPOSAL` and writes nothing; do not silently rebase a human decision. The idempotency key is unique within the cycle and cannot resolve to a decision from another cycle. The post-confirm classification and remaining findings must be computed from the transaction's resulting state before the transaction exits; if a consistent classification cannot be produced, roll back.
 
-The transaction appends one immutable resolution-decision event and writes the idempotency record atomically. Unique constraints protect proposal ID and idempotency key. A retry after ambiguous client response returns the existing decision without appending another. If any write fails, the whole transaction rolls back.
+The transaction appends one immutable resolution-decision event and writes the idempotency record atomically. Unique constraints protect `(cycle_id, proposal_id)` and `(cycle_id, idempotency_key)`. A retry after ambiguous client response returns the existing decision without appending another. If any write fails, the whole transaction rolls back.
 
 The response must include the post-state classification and remaining findings computed from the transaction's resulting state before the transaction exits. An optional post-commit read-only inspection may detect a subsequent concurrent change, but it cannot retroactively rewrite the committed decision or replace the transaction-bound classification. A decision never deletes or rewrites original findings/events.
 

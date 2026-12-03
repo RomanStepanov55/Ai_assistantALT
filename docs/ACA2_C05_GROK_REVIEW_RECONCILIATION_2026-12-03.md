@@ -16,14 +16,15 @@ The review accepts the trust-boundary direction and confirms most source finding
 
 | Review condition | Required contract decision | Status |
 |---|---|---|
-| Historical strict boolean compensation flag can create false COMPENSATED_ABORT | Standalone boolean is never sufficient. Require versioned per-owner proof bound to outer op_id, task/agent identity, request hash and result digest; legacy true remains UNRESOLVED_ABORT | Added to contract and source-policy audit |
-| Outer and inner operation protocols need a complete state-pair policy | Add explicit cross-protocol matrix, including outer ABORTED with missing/PREPARED inner marker; preserve legal outer COMMITTED + accepted=False + proven COMPENSATED_ABORT | Added to contract §8.3 |
-| T08 uses the wrong error classification | A new prepare after terminal commit is DUPLICATE_PREPARE (or one explicitly selected canonical terminal-retry code); DUPLICATE_TERMINAL is reserved for duplicate terminal markers | Corrected in contract and test plan |
-| Multi-candidate finalization can partially commit before a later failure | T17 now injects failure on the second commit and checks one decide step plus explicit partial outcome | Corrected in contract and test plan |
-| Confirm trusts a client write set and omits expiry from stale checks | BEGIN IMMEDIATE; server recomputes write set from stored typed request/policy; expiry is stale; idempotency is cycle-scoped; resulting classification is computed transactionally | Added to contract §10 |
-| Operator acknowledgement/evidence attachment can overstate external outcome | ATTACH_EVIDENCE cannot set external_outcome_status=KNOWN; only separate policy-approved independent verifier may do so | Added to contract |
-| ready_for_operator_review is ambiguous | It is display/compatibility only, true only for complete CLEAN_BOOKKEEPING; never resume authorization | Added to contract §19 |
-| Inspection read-only rule appears to conflict with automatic finalization | Explicitly separate policy-gated bookkeeping finalization from inspection and operator-confirmed mutation | Clarified in contract |
+| Historical strict boolean compensation flag can create false COMPENSATED_ABORT | Standalone boolean is never sufficient. Require proof_version=1 with exact cycle_state and scheduler owner entries, canonical before/after snapshot digests, revision checks and outer op/request/result binding | Corrected in contract §7.2/§8.3; T42 added |
+| Outer and inner operation protocols need a complete state-pair policy | Matrix applies only to kind=ingest_result; non-ingest result envelopes are mismatches; APPLIED×COMMITTED requires accepted is strict True | Corrected in contract §7.2/§8.3; T43–T44 added |
+| C05 could promote external outcome | C05 always returns external_outcome_status=UNKNOWN; independent verifier is outside this contract | Corrected in §§6.1, 8.3, 11, 19; T45 added |
+| Automatic finalization did not repeat snapshot barrier | Internal finalizer uses BEGIN IMMEDIATE and rechecks generation/revision/journal head, kind/state, accepted flag and owners before writing | Corrected in §§1, 12, 16; T46 added |
+| Expiry clock was unspecified | One trusted server-side UTC timestamp; client time informational; server_now >= expires_at is stale | Corrected in §10; T47 added |
+| T05 allowed two outcomes | Orphan/duplicate/terminal-without-prepare/contradictory terminal = RECOVERY_REFUSED + non_resolvable; missing non-terminal marker = REVIEW_REQUIRED | Corrected in §14 and test plan; exact oracle |
+| T08/T41 and test ownership drift | T08 exactly DUPLICATE_PREPARE; T41 distinguishes duplicate terminal; T31–T48 assigned to concrete test modules/source owners | Corrected in contract, test plan and reconciliation |
+| Digest algorithm was not canonicalized | All validators use the same canonical serialization and LocalEventStore.request_hash implementation | Added as T48 and contract requirement |
+| Finding-code policy map was deferred | Complete pre-implementation code → classification/resolution map is required; unmapped codes fail closed | Must be finalized before implementation; see contract §9.1 |
 
 ## 3. Additional test cases
 
@@ -50,16 +51,16 @@ Grok's source classifications are accepted as the current independent review rec
 - SRC-18 was classified as structurally confirmed, while a false CLEAN after restart remains an unproven end-to-end risk;
 - SRC-19 is a contract correction (historical boolean is not per-owner proof), while SRC-20–23 are additional source-level findings recorded during reconciliation, including reason-string finalization parsing, shared legacy envelope-key namespace, unknown event types under a valid hash chain, and the unreachable duplicate-terminal classification branch.
 
-No potential risk is promoted to a reproduced defect merely because the contract adds a test. No test is described as passing until implemented and run. The existing 672-test suite remains a baseline, not coverage of C05 T01–T40.
+No potential risk is promoted to a reproduced defect merely because the contract adds a test. No test is described as passing until implemented and run. The existing 672-test suite remains a baseline, not coverage of C05 T01–T48.
 
 ## 5. Remaining verification before contract freeze
 
 1. Re-read all changed contract sections and verify no stale standalone-boolean language remains in the contract, audit, test plan or review packet.
-2. Resolve the exact canonical error code for prepare-after-terminal and apply it consistently across both inspectors/adapters.
+2. Resolve the canonical code for prepare-after-terminal is fixed as DUPLICATE_PREPARE and must be applied consistently across both inspectors/adapters.
 3. Validate every cell in the outer × inner protocol matrix against actual `_run` and `ingest_result` transaction ordering; ambiguous cells remain REVIEW_REQUIRED/RECOVERY_REFUSED.
 4. Verify proposal expiry semantics use one trusted clock source and that confirmation computes the write set and post-state classification inside the same transaction.
 5. Verify the evidence attachment policy cannot promote external outcome without a separate independent verifier.
-6. Verify all T01–T40 have fixtures, expected findings, persistence boundaries and zero-replay assertions.
+6. Verify all T01–T48 have fixtures, expected findings, persistence boundaries and zero-replay assertions.
 7. Perform a second source-level pass over SRC-15–18 and the legacy shared-key collision before implementation.
 8. Update the external review packet to the exact final commit SHA after all documentation writes.
 
@@ -68,7 +69,7 @@ No potential risk is promoted to a reproduced defect merely because the contract
 C05 remains **design-only**. Do not modify runtime or test code until:
 - the contract has no unresolved contradiction;
 - the finding-code-to-resolution map is complete;
-- all 40 cases have a concrete fixture and expected fail-closed result;
+- all 48 cases have a concrete fixture and expected fail-closed result;
 - independent review has assessed the corrected contract/test plan;
 - the owner approves any genuinely ambiguous policy decision.
 

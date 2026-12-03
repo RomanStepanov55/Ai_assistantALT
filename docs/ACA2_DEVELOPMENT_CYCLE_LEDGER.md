@@ -580,3 +580,10 @@ The recovery source packet was added for external review. C00 remains PARTIAL / 
 Added `requirements-dev.txt` and a GitHub Actions workflow restricted to pushes/PRs targeting `brain-v2`. README now uses the canonical pytest command and no longer describes disabled skill synthesis as active. Fixed collection of two event-cursor tests in `tests/test_local_event_store.py` by moving them before the script guard. Runtime behavior unchanged.
 
 Workflow run 3 is pending at `5d4c68ab6e40c1c60f0a437ac1f1297fcb115f09`; no test result claimed yet.
+
+
+### 2026-12-03 — C00 closed
+
+C00 audit baseline completed: static scan of 157 Python files (84 source + 73 tests), recovery/persistence source review, and successful full CI test run. GitHub Actions run 3: `python -m pytest tests/ -x -q` → **672 passed in 13.65s** (Python 3.12.16).
+
+Known recovery/persistence findings remain open for C05; C00 closure means the baseline and source inventory are established, not that those defects are fixed. Runtime code unchanged; one test collection fix committed.

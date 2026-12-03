@@ -204,3 +204,8 @@ C05-SRC-28 identifies `AgentScheduler.max_parallel` and `.budget` as public, dir
 ## 16. Seventh source condition — outer-operation lock lease and TOCTOU
 
 C05-SRC-29/30 require special attention. In current source, `CycleRuntime._run()` writes outer `operation_prepared` before calling the mutation callback; `CycleRuntime.ingest_result()` invokes `_run()` and the callback later calls `ingest_agent_result()`, which writes the inner result prepare. Therefore a lock acquired only inside `ingest_agent_result()` is too late. Verify the contract requires acquiring cycle_state → scheduler → budget locks before `_run()` and retaining the lease through inner terminal markers, outer apply, durable checkpoint persistence and outer commit/abort. Also verify all eligibility conditions are revalidated under the same lease from the canonical locked snapshots before inner prepare/mutation; pre-lock preflight must not authorize. T58/T59 must test ordering and TOCTOU races with zero-mutation refusal. Distinguish the current source ordering from a future corrected implementation.
+
+
+## 17. Eighth source condition — preserve one-time runtime budget injection
+
+C05-SRC-31: `CycleRuntime.__init__()` currently assigns `scheduler.budget = budget` when the scheduler has no budget. Verify the proposed read-only scheduler budget reference preserves this initialization path through a one-time `bind_budget_once()` API, called under scheduler lock before task registration/runtime use, and rejects all later replacement. Verify T60 covers both compatibility and post-initialization immutability. Do not recommend a fix that breaks the existing runtime constructor contract.

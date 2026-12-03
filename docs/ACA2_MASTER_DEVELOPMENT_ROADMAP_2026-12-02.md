@@ -554,3 +554,8 @@ CycleRuntime currently injects its initial BudgetManager by assigning `scheduler
 ### C05 full runtime nested-lock path — T56 refinement (2026-12-03)
 
 C05-SRC-32 records that `_run()` and `_persist_snapshot()` re-enter owner snapshot/property APIs while the outer ingestion lease is held. T56 now tests full CycleRuntime success and compensation paths under bounded timeouts, not only isolated scheduler/budget methods. Documentation only.
+
+
+### C05 runtime collaborator identity — T61 (2026-12-03)
+
+C05-SRC-33 identifies directly rebindable CycleRuntime collaborator attributes. C05 now requires read-only references and stable identity for state, scheduler, store, journal, budget, evidence, validator, agents and coordinators through the outer lease. Scheduler-only budget construction must resolve to the same canonical runtime budget object. T61 covers rebinding and construction variants. Docs only.

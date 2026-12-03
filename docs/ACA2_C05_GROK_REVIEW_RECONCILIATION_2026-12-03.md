@@ -203,3 +203,8 @@ C05-SRC-31 notes that `CycleRuntime.__init__()` currently assigns `scheduler.bud
 ## 15. Full runtime call graph under the owner lease
 
 C05-SRC-32 adds a nested-lock condition beyond individual scheduler/budget methods: CycleRuntime.cycle_id, `_run()` and `_persist_snapshot()` call state snapshot/revision, scheduler configuration/snapshot and BudgetManager.snapshot while the outer owner lease is held. T56 now requires a full `CycleRuntime.ingest_result()` success and compensation path under bounded timeouts. This remains a potential implementation deadlock, not a reproduced current defect. No runtime/test source changed.
+
+
+## 16. Runtime collaborator identity binding
+
+C05-SRC-33 records that CycleRuntime exposes state, scheduler, store, journal, budget, evidence, validator, agents and coordinators as directly rebindable public attributes. A lease on one owner set is invalid if runtime methods can be redirected to different objects mid-operation. The contract now requires read-only references and identity stability through the complete lease. It also resolves the scheduler-only budget construction case to one canonical runtime/scheduler budget object. T61 covers rebinding and constructor variants. No runtime source changed; C05 remains NOT FROZEN.

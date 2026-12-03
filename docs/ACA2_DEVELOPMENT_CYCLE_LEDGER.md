@@ -598,3 +598,10 @@ With C00 closed (672 pytest tests passing in CI), performed C05 source/policy au
 The contract separates read-only inspection from preview/confirm mutation, defines operation/result-commit/evidence state machines, binds row/journal/checkpoint identities, prohibits external replay and inference of external truth, and supplies a 24-case adversarial acceptance matrix.
 
 Design only; no C05 runtime code changed. Next: independent review of branch-specific sources and contract, reconcile, then freeze policy before implementation.
+
+
+### 2026-12-03 — C05 external review packet
+
+Created `docs/ACA2_C05_EXTERNAL_REVIEW_PACKET_2026-12-03.md` with exact public branch/revision, source links, tests, current audit/contract, and verified CI evidence. The packet explains that `main` is the default branch while ACA 2.0 is on `brain-v2`, which explains the previous no-source review.
+
+No C05 runtime code changed. Next: independent review, reconcile findings, freeze policy and test matrix before implementation.

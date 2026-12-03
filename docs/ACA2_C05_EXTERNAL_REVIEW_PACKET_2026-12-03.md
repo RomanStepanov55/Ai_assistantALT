@@ -8,7 +8,7 @@
 - Default branch: `main`
 - **Review branch: `brain-v2`**
 - Latest Grok-reviewed runtime/test snapshot: `8e24cffb3c609056f6e46b9d0fe4488c9303cf97`
-- Exact revised documentation snapshot for this review packet: `6ed7bcd20feee056bb6054fb5662ade137b43380` (the packet update itself follows in the next commit)
+- Exact revised documentation snapshot for this review packet: `eefa3ec0edaf14e74dbea71960c2897d81902429` (the packet update itself follows in the next commit)
 - Branch tree: https://github.com/RomanStepanov55/Ai_assistantALT/tree/brain-v2
 - Runtime and test files are unchanged from the reviewed snapshot; all subsequent changes through the documentation snapshot above are documentation-only. The compare from `3cd6ded` through this snapshot contains no changes outside `docs/`.
 
@@ -135,7 +135,7 @@ The previous common 0/+2 rule was not implementable for both existing owners. So
 
 The contract now defines separate proof rules. For cycle_state, digest the checkpoint content excluding the separate runtime revision; accept only no successful forward update_state call with delta 0, or exactly one successful forward call plus one successful rollback call with delta +2, exact restored digest and typed call receipts. For scheduler, do not invent a revision; compare the complete live snapshot, restore through `restore_from_snapshot(prepare_snapshot)` only if needed, then re-snapshot and require exact digest equality.
 
-A proposed adapter mutex for each owner must cover every relevant read and mutation, in fixed acquisition order cycle_state then scheduler, from prepare baseline capture through durable prepare, mutation/rollback, live post-compensation snapshots and abort append. The prepare marker is committed before owner mutation. The post-compensation snapshots and abort append occur in one `BEGIN IMMEDIATE` transaction while both owner locks remain held. If any relevant mutator can bypass the shared lock, compensation is unprovable and remains UNRESOLVED_ABORT. These mutexes and proof APIs are not present in the current runtime; this is a future implementation prerequisite, not a claim about existing behavior.
+A proposed adapter mutex for each owner must cover every relevant read and mutation, in fixed acquisition order cycle_state then scheduler, from prepare baseline capture through durable prepare, mutation/rollback, live post-compensation snapshots and abort append. The global order is owner mutexes first, then SQLite transaction; no path may hold SQLite while waiting for an owner mutex. The prepare marker is committed before owner mutation. The post-compensation snapshots and abort append occur in one `BEGIN IMMEDIATE` transaction while both owner locks remain held. If any relevant mutator can bypass the shared lock, compensation is unprovable and remains UNRESOLVED_ABORT. These mutexes and proof APIs are not present in the current runtime; this is a future implementation prerequisite, not a claim about existing behavior.
 
 ### 12.2 Finding-code and T28 exactness
 

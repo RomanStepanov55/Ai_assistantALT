@@ -44,10 +44,11 @@ T25/T30 must also include database reopen and reconstruction. The test implement
 ## 4. Source findings and confidence discipline
 
 Grok's source classifications are accepted as the current independent review record:
-- 15 source findings were classified as confirmed source defects;
+- SRC-01–13 and SRC-15–17 were classified as confirmed source defects;
 - SRC-14 was classified as not a defect;
 - SRC-15's compensation predicate was confirmed, while the specific post-mutation scheduler-terminal outcome remains a potential risk without injected failure after the mutation point;
-- SRC-18 was classified as structurally confirmed, while a false CLEAN after restart remains an unproven end-to-end risk.
+- SRC-18 was classified as structurally confirmed, while a false CLEAN after restart remains an unproven end-to-end risk;
+- SRC-19 is a contract correction (historical boolean is not per-owner proof), while SRC-20–22 are additional source-level findings recorded during reconciliation.
 
 No potential risk is promoted to a reproduced defect merely because the contract adds a test. No test is described as passing until implemented and run. The existing 672-test suite remains a baseline, not coverage of C05 T01–T40.
 

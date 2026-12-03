@@ -76,7 +76,7 @@ Grok re-reviewed commit `3cd6ded27636e02cb909cca99dc11bb37f266cec`. It returned 
 | `ATTACH_EVIDENCE` retained an `unless` escape to KNOWN | Removed the exception. C05 always leaves `external_outcome_status=UNKNOWN`; independent verification is outside C05 and outside this action | T45 remains exact |
 | `IN_PROGRESS` could be omitted from cycle aggregate | Added cycle-level aggregate predicate: every operation must be in an explicitly clean terminal state; any open, review, refusal, finalization candidate, unresolved abort, incomplete scan or partial batch blocks CLEAN | T50 added; T17 strengthened |
 | Finalizer required `accepted is True` for all kinds | Strict True is required only for `ingest_result`; non-ingest operations require the field to be absent, and absence is normal | T51 added |
-| Finding-code map had conflicting defaults/classes | Removed `STOP_AND_REVIEW`; unknown codes default only to `RECOVERY_REFUSED`. `CROSS_PROTOCOL_STATE_MISMATCH` is refusal-only; incomplete pairs use separate review-only codes | T52 added |
+| Finding-code map had conflicting defaults/classes | Removed the conflicting secondary fallback; unknown codes default only to `RECOVERY_REFUSED`. `CROSS_PROTOCOL_STATE_MISMATCH` is refusal-only; incomplete pairs use separate review-only codes | T52 added |
 | Expiry clock and type were ambiguous | One SQLite timestamp per confirm transaction: `CAST(strftime('%s','now') AS INTEGER)`; expiry is strict non-bool integer UTC epoch seconds; equality is stale | T53 added |
 
 The contract and test plan are updated through T53. This is a document-level reconciliation only: no runtime or test implementation has changed, and no test result is claimed.

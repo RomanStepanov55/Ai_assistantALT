@@ -722,3 +722,8 @@ Source review found AgentScheduler.snapshot() omits _counter and _assignment_ids
 ### 2026-12-03 — full owner snapshots bound to compensation markers
 
 Clarified that result_commit_prepared persists each full canonical before-snapshot payload and validator-computed digest before mutation; result_commit_aborted persists live validator-observed after-snapshot payloads and computed digests. Recovery after reopen can validate stored bytes but cannot use reconstructed owners to create/repair proof. T42/T49 cover this binding. Documentation-only; no runtime/test source changed.
+
+
+### 2026-12-03 — scheduler proof binds task graph and budget boundary
+
+Expanded the proposed scheduler compensation snapshot with task_specs_digest over immutable TaskSpec fields. The ingest_result path must leave the referenced BudgetManager unchanged; any future budget mutation requires a separately owned proof. T49 now covers task-spec identity and the unchanged budget boundary. Documentation-only; no runtime/test code changed.

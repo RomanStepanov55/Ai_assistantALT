@@ -369,3 +369,13 @@ The current source pass adds confirmed findings 3N–3R in the C00 source audit 
 - Multiple safe APPLIED finalization candidates can produce duplicate `decide` protocol steps.
 
 C00 stays PARTIAL: full repository-wide caller inventory and a reproducible test run are outstanding. No runtime code/tests changed.
+
+
+### C00 caller inventory — static pass completed (2026-12-03)
+
+- Scanned all 157 Python files in `brain-v2`: 84 non-test source files and 73 test files.
+- Direct production-source recovery/checkpoint/evidence call patterns occur only in `brain/cycle_runtime.py`, `brain/journal_integrity.py`, `brain/local_event_store.py`, `brain/recovery_audit.py`, `brain/recovery_manager.py`, `brain/recovery_protocol.py`, and `brain/runtime_reconciliation.py`.
+- No other production Python file matched the audited symbol set. Terminal/Pult live entrypoint files were included and do not instantiate either recovery service.
+- Static inventory is complete for the searched Python symbols. Dynamic imports/reflection, non-Python callers and test execution are outside this conclusion.
+- C00 remains PARTIAL / TEST BASELINE BLOCKED: no reproducible test run by ChatGPT; no dedicated dev/test dependency manifest.
+- External review source packet: `docs/ACA2_C00_RECOVERY_SOURCE_PACKET_FOR_EXTERNAL_REVIEW_2026-12-03.md`.

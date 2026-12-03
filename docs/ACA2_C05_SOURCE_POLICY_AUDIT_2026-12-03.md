@@ -252,3 +252,19 @@ The independent review identified a contract-level false-positive: the earlier d
 In `journal_commit_inspector.inspect_journal_result_commits()`, a terminal marker first checks `task not in active` and emits `TERMINAL_WITHOUT_PREPARE`; only afterward does it check `task in terminal` for `DUPLICATE_TERMINAL`. After the first terminal marker, the task has already been removed from `active`, so a second terminal marker takes the earlier branch and the `DUPLICATE_TERMINAL` branch is unreachable for the ordinary duplicate-terminal sequence.
 
 **Required policy:** the canonical state machine must distinguish (a) duplicate terminal after a previously closed envelope (`DUPLICATE_TERMINAL`) from (b) terminal with no prior prepare (`TERMINAL_WITHOUT_PREPARE`). All compatibility inspectors must return the same canonical code. Add a dedicated duplicate-terminal regression test.
+
+
+### C05-SRC-24 — AgentScheduler snapshot/restore omits monotonic allocator state
+
+**Classification:** source-level state-coverage gap / potential future-behavior regression. The inspected source establishes the field mismatch; the assignment-ID reissue scenario has not been executed in this audit.
+
+- `AgentScheduler.assign()` increments the monotonic `_counter` and creates `assignment-N` IDs.
+- `AgentScheduler.release()` removes the released ID from `_assignment_ids` but deliberately leaves `_counter` unchanged so the ID is never reused.
+- `AgentScheduler.snapshot()` serializes task status, assignment identity and outcome, but omits both `_counter` and `_assignment_ids`.
+- `AgentScheduler.restore_from_snapshot()` rebuilds `_assignment_ids` from task records and recomputes `_counter` as the maximum suffix among remaining IDs.
+
+Concrete source-derived scenario: assign two tasks, producing assignment-1 and assignment-2; release the second task while the first remains assigned. The live scheduler then has `_counter == 2` but its remaining assignment-ID set contains only assignment-1. A round-trip through the current `snapshot()/restore_from_snapshot()` reconstructs the counter as 1; the next assignment can issue assignment-2 again, violating the documented monotonic-ID behavior.
+
+**C05 consequence:** the existing snapshot/restore pair is insufficient evidence of exact scheduler compensation and must not be used as the proof API. The proposed versioned `compensation_snapshot()/restore_compensation_snapshot()` must include task records, canonical task-spec fingerprint, exact assignment-ID set, exact counter and max_parallel guard; validate and restore atomically; and be verified by a fresh full snapshot digest. The scheduler mutex must cover assign/start/finish/release/cancel/add/remove, dependency_ready/status (which call `_refresh_blocked()`), and both compensation snapshot APIs. The ingestion path must also assert that its referenced BudgetManager remains unchanged; any future budget mutation needs a separate owner proof.
+
+No runtime or test code was changed. No local reproduction or test execution is claimed.

@@ -268,3 +268,24 @@ Concrete source-derived scenario: assign two tasks, producing assignment-1 and a
 **C05 consequence:** the existing snapshot/restore pair is insufficient evidence of exact scheduler compensation and must not be used as the proof API. The proposed versioned `compensation_snapshot()/restore_compensation_snapshot()` must include task records, canonical task-spec fingerprint, exact assignment-ID set, exact counter and max_parallel guard; validate and restore atomically; and be verified by a fresh full snapshot digest. The scheduler mutex must cover assign/start/finish/release/cancel/add/remove, dependency_ready/status (which call `_refresh_blocked()`), and both compensation snapshot APIs. The ingestion path must also assert that its referenced BudgetManager remains unchanged; any future budget mutation needs a separate owner proof.
 
 No runtime or test code was changed. No local reproduction or test execution is claimed.
+
+
+### C05-SRC-25 — CognitiveStateManager mutation surface must be closed under the owner lock
+
+**Classification:** contract/implementation-boundary gap; the current manager has no mutex, so the proposed C05 adapter must explicitly cover its complete public mutation surface.
+
+brain/cognitive_state_manager.py exposes five checkpoint-mutating methods: update_state(), set_step_lists(), set_evidence_ids(), transition() and replace_budget_snapshot(). The state is also observed through status, revision, checkpoint and snapshot(). The current C05 text specifies update_state call receipts for result ingestion and says relevant owner reads/mutations must use the adapter lock, but it does not enumerate the complete manager API. If an adapter locks only update_state(), another caller can execute transition() or one of the other mutators while the compensation proof is being captured, invalidating the before/after snapshot and revision interpretation; an unlocked read can also observe a mixed state.
+
+**Required policy:** one shared cycle_state mutex must cover all five public mutators and all four listed observation APIs, including manager/controller status synchronization. No direct mutation of manager internals is permitted. The ingestion adapter's typed receipts count only its own update_state() calls while that lock is held. Add concurrent lock-coverage tests for every public mutator and read surface; any bypass leaves compensation UNRESOLVED_ABORT.
+
+No runtime or test code was changed. This is a source-surface/contract-completeness finding, not a reproduced concurrent failure.
+
+### C05-SRC-26 — BudgetManager is an independently mutable dependency
+
+**Classification:** contract/implementation-boundary gap; the current BudgetManager has no mutex or encapsulated mutable state.
+
+brain/budget_manager.py exposes consume() and refund() as independent usage mutators; usage is a public mutable BudgetUsage dataclass and limits is a publicly rebindable attribute. remaining(), check() and snapshot() read that state. AgentScheduler.assign() calls BudgetManager.check()/consume(), but callers can also invoke BudgetManager directly without going through the scheduler lock. Therefore a scheduler mutex plus a before/after budget snapshot does not serialize direct budget calls or close the interval between the final comparison and abort-marker append.
+
+**Required policy:** add a dedicated BudgetManager mutex and route remaining(), check(), consume(), refund() and snapshot() through it. Prevent external mutation through returned usage references (make BudgetUsage immutable/private or return defensive copies) and prevent unlocked limits rebinding. During result-ingestion compensation, acquire this lock after the scheduler lock, retain it through abort append, and compare the same BudgetManager object identity plus the complete limits/usage snapshot before and after. The global lock order becomes cycle_state → scheduler → budget → SQLite; no reverse acquisition is permitted. If lock coverage, object identity or snapshot equality cannot be proved, compensation remains UNRESOLVED_ABORT. No budget mutation is allowed in this path; future budget mutation requires a separately proven compensation record.
+
+No runtime or test code was changed. No concurrency exploit was reproduced.

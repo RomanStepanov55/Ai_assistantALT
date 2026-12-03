@@ -534,3 +534,8 @@ The owner-lock review added C05-SRC-25/26. The proposed cycle_state mutex must c
 ### C05 nested-lock review — T56 (2026-12-03)
 
 C05-SRC-27 records nested method calls that can self-deadlock if each API is wrapped with a plain non-reentrant Lock: scheduler ready_tasks/dependency_ready/_refresh_blocked and mutator/status paths, plus BudgetManager.consume/check. The contract now requires reentrant locks or private locked helpers, preserving cycle_state → scheduler → budget → SQLite order. T56 adds bounded-timeout tests. This is a potential implementation hazard; no runtime/test code changed.
+
+
+### C05 scheduler configuration boundary — T57 (2026-12-03)
+
+C05-SRC-28 records that AgentScheduler.max_parallel and .budget are public, directly rebindable configuration attributes. C05 now requires immutable/read-only configuration for the duration of a compensation lease or lock-aware reconfiguration unavailable during that lease. T57 verifies direct assignment/rebinding refusal, stable BudgetManager identity and task_specs_digest. Documentation only; no runtime/test source changed.

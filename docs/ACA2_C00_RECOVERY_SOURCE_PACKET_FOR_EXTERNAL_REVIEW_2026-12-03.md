@@ -139,3 +139,12 @@ C00 remains PARTIAL / TEST BASELINE BLOCKED: the source inventory is now complet
 The repository now includes `requirements-dev.txt` and `.github/workflows/aca2-tests.yml` on `brain-v2`. The workflow runs `python -m pytest tests/ -x -q` only for pushes/PRs targeting `brain-v2`; it does not deploy or touch `main`. Two event-cursor tests formerly nested below the script guard in `tests/test_local_event_store.py` are now discoverable by pytest.
 
 The external reviewer should use the current branch head, not the earlier packet assembly commit. At the time of this update, GitHub Actions run 3 was still in progress at `5d4c68ab6e40c1c60f0a437ac1f1297fcb115f09`. No test pass is claimed until the run completes.
+
+
+## 11. C00 status correction and test evidence
+
+C00 is now **COMPLETE as an audit/baseline cycle**. GitHub Actions run 3 passed the full prescribed suite on commit `5d4c68ab6e40c1c60f0a437ac1f1297fcb115f09`: `python -m pytest tests/ -x -q`, Python 3.12.16, pytest 9.2.0, **672 passed in 13.65s**. See [run 3](https://github.com/RomanStepanov55/Ai_assistantALT/actions/runs/47071511638).
+
+The source inventory covers 157 Python files (84 non-test, 73 test). The two event-cursor tests formerly nested below the script guard are now collected. Later changes after the passing run affected only README/docs, not runtime or test code.
+
+C00 closure does not resolve the source-level findings in sections 3N–3R; those are explicitly handed into C05. No runtime implementation was changed in C00; one test file was corrected for collection.

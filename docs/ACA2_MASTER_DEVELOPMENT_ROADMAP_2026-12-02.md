@@ -484,3 +484,6 @@ Grok re-reviewed `brain-v2` at `3cd6ded27636e02cb909cca99dc11bb37f266cec` and re
 Documentation corrections now define validator-captured owner baselines in `result_commit_prepared`, validator-computed live post-compensation snapshots under owner locks and the same `BEGIN IMMEDIATE` transaction, exact digest equality and typed revision transitions; C05 `external_outcome_status` remains unconditionally UNKNOWN; cycle-level CLEAN requires every operation to be in an explicitly clean terminal state; accepted is kind-scoped; finding codes have one fail-closed default and disjoint review/refusal codes; expiry uses one SQLite UTC epoch-seconds timestamp per confirm transaction. Test plan expanded to T01–T53, including T49–T53.
 
 No runtime or test implementation changed; no tests run for this revision. C05 remains DESIGN ONLY / NOT FROZEN pending another independent review. `main` untouched.
+
+
+C05 consistency follow-up: T28 now asserts exact per-cell finding codes. `CROSS_PROTOCOL_STATE_MISMATCH` is refusal-only; incomplete but non-contradictory pairs use separate review-only codes. Removed a duplicate finding-code entry and made expiry comparison field names explicit. Documentation-only; C05 remains not frozen.

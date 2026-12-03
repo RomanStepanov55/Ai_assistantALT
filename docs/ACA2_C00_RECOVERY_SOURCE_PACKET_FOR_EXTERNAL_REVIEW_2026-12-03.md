@@ -22,10 +22,10 @@
 
 | Area | Source on `brain-v2` | What to inspect |
 |---|---|---|
-| Legacy recovery reader | [brain/recovery_manager.py](../blob/brain-v2/brain/recovery_manager.py#L1) | Replay allowlist, envelope handling, open-operation accounting, compensation handling |
-| Integrated audit composition | [brain/recovery_audit.py](../blob/brain-v2/brain/recovery_audit.py#L1) | Default recovery reader and composed integrity layers |
-| Current recovery authority candidate | [brain/cycle_runtime.py](../blob/brain-v2/brain/cycle_runtime.py#L956) | Runtime checkpoint read, operation verification, classification, evidence validation, finalization and protocol steps |
-| Durable store | [brain/local_event_store.py](../blob/brain-v2/brain/local_event_store.py#L1) | Event chain, legacy/runtime checkpoints, operation rows, request hash, evidence rows, transactions |
+| Legacy recovery reader | [brain/recovery_manager.py](https://github.com/RomanStepanov55/Ai_assistantALT/blob/brain-v2/brain/recovery_manager.py#L1) | Replay allowlist, envelope handling, open-operation accounting, compensation handling |
+| Integrated audit composition | [brain/recovery_audit.py](https://github.com/RomanStepanov55/Ai_assistantALT/blob/brain-v2/brain/recovery_audit.py#L1) | Default recovery reader and composed integrity layers |
+| Current recovery authority candidate | [brain/cycle_runtime.py](https://github.com/RomanStepanov55/Ai_assistantALT/blob/brain-v2/brain/cycle_runtime.py#L956) | Runtime checkpoint read, operation verification, classification, evidence validation, finalization and protocol steps |
+| Durable store | [brain/local_event_store.py](https://github.com/RomanStepanov55/Ai_assistantALT/blob/brain-v2/brain/local_event_store.py#L1) | Event chain, legacy/runtime checkpoints, operation rows, request hash, evidence rows, transactions |
 | Operation/journal verifier | [brain/journal_integrity.py](../blob/brain/journal_integrity.py#L1) | Operation marker reconciliation and result-commit envelope semantics |
 | Second result-commit inspector | [brain/journal_commit_inspector.py](../blob/brain/journal_commit_inspector.py#L1) | Pending/terminal/retry semantics |
 | Result ingestion boundary | [brain/result_ingestion.py](../blob/brain/result_ingestion.py#L1) | Receipt write, scheduler update, compensation and marker payload |
@@ -38,13 +38,13 @@
 
 | Test file | What it currently demonstrates | Important limitation |
 |---|---|---|
-| [tests/test_recovery_audit.py](../blob/brain-v2/tests/test_recovery_audit.py) | Read-only audit composition, blocker behavior, unchanged input snapshots | Uses FakeStore/FakeManager; no operation table or evidence journal integrity |
-| [tests/test_recovery_manager.py](../blob/brain-v2/tests/test_recovery_manager.py) | Legacy replay allowlist, unknown-event refusal, interrupted-state handling | Does not test false/missing/malformed compensation flags |
-| [tests/test_journal_commit_inspector.py](../blob/brain-v2/tests/test_journal_commit_inspector.py) | Pending, committed terminal, terminal without prepare | No abort/retry parity test |
-| [tests/test_result_ingestion_compensation.py](../blob/brain-v2/tests/test_result_ingestion_compensation.py) | Receipt rollback success and explicit rollback failure at ingestion boundary | These tests call ingestion without a journal bridge; they do not prove downstream interpretation of the compensation marker |
-| [tests/test_runtime_faults.py](../blob/brain-v2/tests/test_runtime_faults.py) | Several transaction boundary failures, result envelope closure, no external replay in recovery | Not a substitute for row/journal tampering or cross-inspector parity |
-| [tests/test_runtime_adversarial.py](../blob/brain-v2/tests/test_runtime_adversarial.py) | Adversarial runtime and operation/evidence scenarios, including retry-after-abort through the operation verifier | Verify parity with the separate result-commit inspector and legacy reader |
-| [tests/test_local_event_store.py](../blob/brain-v2/tests/test_local_event_store.py) | Event-chain/checkpoint storage and validation | Two test methods are nested under a module-level `if __name__ == "__main__"` guard and are not defined during pytest import, as documented in C00 |
+| [tests/test_recovery_audit.py](https://github.com/RomanStepanov55/Ai_assistantALT/blob/brain-v2/tests/test_recovery_audit.py) | Read-only audit composition, blocker behavior, unchanged input snapshots | Uses FakeStore/FakeManager; no operation table or evidence journal integrity |
+| [tests/test_recovery_manager.py](https://github.com/RomanStepanov55/Ai_assistantALT/blob/brain-v2/tests/test_recovery_manager.py) | Legacy replay allowlist, unknown-event refusal, interrupted-state handling | Does not test false/missing/malformed compensation flags |
+| [tests/test_journal_commit_inspector.py](https://github.com/RomanStepanov55/Ai_assistantALT/blob/brain-v2/tests/test_journal_commit_inspector.py) | Pending, committed terminal, terminal without prepare | No abort/retry parity test |
+| [tests/test_result_ingestion_compensation.py](https://github.com/RomanStepanov55/Ai_assistantALT/blob/brain-v2/tests/test_result_ingestion_compensation.py) | Receipt rollback success and explicit rollback failure at ingestion boundary | These tests call ingestion without a journal bridge; they do not prove downstream interpretation of the compensation marker |
+| [tests/test_runtime_faults.py](https://github.com/RomanStepanov55/Ai_assistantALT/blob/brain-v2/tests/test_runtime_faults.py) | Several transaction boundary failures, result envelope closure, no external replay in recovery | Not a substitute for row/journal tampering or cross-inspector parity |
+| [tests/test_runtime_adversarial.py](https://github.com/RomanStepanov55/Ai_assistantALT/blob/brain-v2/tests/test_runtime_adversarial.py) | Adversarial runtime and operation/evidence scenarios, including retry-after-abort through the operation verifier | Verify parity with the separate result-commit inspector and legacy reader |
+| [tests/test_local_event_store.py](https://github.com/RomanStepanov55/Ai_assistantALT/blob/brain-v2/tests/test_local_event_store.py) | Event-chain/checkpoint storage and validation | Two test methods are nested under a module-level `if __name__ == "__main__"` guard and are not defined during pytest import, as documented in C00 |
 
 ## 4. Source-confirmed observations requiring adversarial review
 

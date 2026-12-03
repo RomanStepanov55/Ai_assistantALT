@@ -7,7 +7,7 @@ Parent: [C05 Recovery Integrity Contract](ACA2_C05_RECOVERY_INTEGRITY_CONTRACT_2
 
 ## 1. Purpose
 
-Translate the 57-case C05 acceptance matrix into an implementation-ready pytest structure. This plan is intentionally separate from runtime implementation. It can be independently reviewed before code changes begin.
+Translate the 59-case C05 acceptance matrix into an implementation-ready pytest structure. This plan is intentionally separate from runtime implementation. It can be independently reviewed before code changes begin.
 
 Baseline reference only: GitHub Actions run 3 reported **672 tests in 13.65s** on Python 3.12.16. This is not a result of this plan/review pass. Preserve that baseline and add the C05 tests; do not delete or weaken existing coverage.
 
@@ -18,10 +18,11 @@ These are proposed new test modules, not existing APIs:
 | Proposed test module | Contract cases | Primary responsibility |
 |---|---|---|
 | `tests/test_operation_journal_integrity.py` | T01–T05 | Operation row ↔ journal binding, request hash, kind, result digest, marker cardinality/order |
-| `tests/test_result_commit_state_machine.py` | T06–T09, T25–T30, T42–T45, T49, T54–T57 | Compensation proof schema/owner coverage, retry parity, scheduler partial mutation, ingest_result-only outer/inner protocol linkage, owner locks and external-truth boundary |
+| `tests/test_result_commit_state_machine.py` | T06–T09, T25–T30, T42–T45, T49, T54–T59 | Compensation proof schema/owner coverage, retry parity, scheduler partial mutation, ingest_result-only outer/inner protocol linkage, owner locks and external-truth boundary |
 | `tests/test_cognitive_state_manager.py` | T54 | Full cycle_state mutex coverage for all public mutators and observation APIs |
 | `tests/test_budget_manager.py` | T55 | Dedicated budget mutex, encapsulated usage/limits, direct concurrent mutation and lock-order checks |
 | `tests/test_task_orchestrator.py` | T57 | Scheduler configuration immutability and fixed budget binding during compensation lease |
+| `tests/test_cycle_runtime.py`, `tests/test_result_commit_state_machine.py` | T58–T59 | Full outer operation lock lease, SQLite ordering, locked precondition revalidation and TOCTOU race refusal |
 | `tests/test_evidence_journal_integrity.py` | T10–T11 | Evidence row ↔ marker checksum/status chain |
 | `tests/test_checkpoint_integrity.py` | T12–T14 | Legacy/runtime parity, anchor binding, strict schema/generation/revision |
 | `tests/test_runtime_recovery_fail_closed.py` | T15–T18, T50–T51 | Malformed statuses/types, multi-finalization protocol, snapshot identity |
@@ -169,10 +170,12 @@ Each case should assert the finding code, affected op_id, relevant sequence refe
 - T55: while C05 holds scheduler then budget locks, concurrently call BudgetManager consume, refund, check, remaining and snapshot; assert they serialize, exact object identity and full limits/usage snapshot remain unchanged, and no external caller can mutate usage through a returned reference or rebind limits/budget without a locked API. Exercise concurrent scheduler.assign() (scheduler→budget order) and direct budget calls; enforce cycle_state → scheduler → budget → SQLite order with a bounded deadlock timeout. Any bypass, mutation or lock-order violation must produce UNRESOLVED_ABORT, never a successful proof.
 - T56: enable the proposed mutexes on the actual nested call graph. Exercise AgentScheduler.ready_tasks() → dependency_ready() → _refresh_blocked(), assign()/finish()/cancel()/status() → _refresh_blocked(), and BudgetManager.consume() → check(). Assert each operation completes under a strict timeout using either reentrant locks or private locked helpers; any self-deadlock fails the implementation gate.
 - T57: while a result-ingestion compensation lease holds scheduler/budget locks, attempt to assign scheduler.max_parallel and scheduler.budget directly, replace the budget object, and invoke any supported reconfiguration API. Direct rebinding must be rejected; if a controlled API exists, it must block/serialize and be unavailable during the lease. Verify the budget object identity used for the before/after snapshot cannot change and the task_specs_digest cannot change while the lease is held. Any unexpected configuration change yields UNRESOLVED_ABORT.
+- T58: instrument `CycleRuntime.ingest_result()` and its store/owner calls. Assert cycle_state → scheduler → budget locks are acquired before `_run()` writes outer `operation_prepared`; the same lease remains held across inner result prepare/terminal, state/scheduler mutations, outer `operation_applied`, runtime checkpoint persistence, and outer commit or abort. Inject failures at each boundary; no owner lock may be acquired while SQLite is held, and no owner lease may be released before the outer terminal write.
+- T59: prepare valid result input, then inject a competing state/task/dispatch/budget-identity change immediately before the ingestion lease is acquired. Under the lease, re-read canonical snapshots and revalidate EXECUTING cycle status, active RUNNING assignment, task/agent identity, duplicate-result guard, dispatch parity, task-spec/config digest and budget identity. Each stale case must produce a typed refusal with zero owner mutations, no inner prepare marker and no worker replay.
 
 Every test uses a real temporary SQLite file, closes/reopens where indicated, and asserts no worker/tool/network callback. T25, T30 and T40 must not use a FakeStore for the recovery decision.
 
-### 5.10 Source ownership for T31–T57
+### 5.10 Source ownership for T31–T59
 
 | Cases | Test module | Existing source/owner under test |
 |---|---|---|
@@ -196,6 +199,8 @@ Every test uses a real temporary SQLite file, closes/reopens where indicated, an
 | T55 | `tests/test_budget_manager.py`, `tests/test_task_orchestrator.py`, `tests/test_result_commit_state_machine.py` | `brain/budget_manager.py`, `brain/task_orchestrator.py`; dedicated budget mutex, immutable/defensive usage, guarded limits/binding, consume/refund concurrency, budget snapshot/object identity equality and global lock-order/deadlock stress |
 | T56 | `tests/test_budget_manager.py`, `tests/test_task_orchestrator.py`, `tests/test_result_commit_state_machine.py` | Existing nested call graph under proposed mutexes; bounded-timeout reentrancy/deadlock checks for scheduler and budget operations |
 | T57 | `tests/test_task_orchestrator.py`, `tests/test_result_commit_state_machine.py` | `brain/task_orchestrator.py`; immutable max_parallel and budget binding, lock-aware reconfiguration refusal during compensation lease, stable task_specs_digest |
+| T58 | `tests/test_cycle_runtime.py`, `tests/test_result_commit_state_machine.py` | `brain/cycle_runtime.py`, `brain/result_ingestion.py`; acquire owner lease before outer operation prepare and hold through durable checkpoint and outer terminal marker |
+| T59 | `tests/test_cycle_runtime.py`, `tests/test_result_ingestion_compensation.py` | `brain/cycle_runtime.py`, `brain/result_ingestion.py`; locked revalidation of all ingestion preconditions and TOCTOU race injections |
 
 ## 6. Test implementation order
 
@@ -224,4 +229,4 @@ DeepSeek's future task is to adversarially review this test implementation plan 
 
 ## 9. Status boundary
 
-No test code for these 57 C05 contract cases has been written. The current 672-test suite is a baseline only. C05 implementation remains blocked on independent review and contract freeze.
+No test code for these 59 C05 contract cases has been written. The current 672-test suite is a baseline only. C05 implementation remains blocked on independent review and contract freeze.

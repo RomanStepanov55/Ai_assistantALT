@@ -1,0 +1,338 @@
+# ACA 2.0 — C05 Recovery Integrity Contract
+
+Date: 2026-12-03  
+Branch: `brain-v2`  
+Status: **PROPOSED CONTRACT — NOT IMPLEMENTED**  
+Parent: [C05 source/policy audit](ACA2_C05_SOURCE_POLICY_AUDIT_2026-12-03.md)
+
+This contract supersedes ambiguous recovery behavior, not historical data. It is a specification for the next implementation phase. Proposed API names below do not claim that those classes/functions already exist.
+
+## 1. Purpose
+
+Provide one canonical way to inspect durable cycle state, classify uncertainty, preview narrowly permitted bookkeeping decisions, and confirm those decisions transactionally. Recovery must never execute external work or infer external truth from local bookkeeping.
+
+C05 does not make recovery more permissive. It makes the trust boundary explicit and makes every mutation reviewable, bounded, idempotent and tied to the exact durable state the operator inspected.
+
+## 2. Non-negotiable invariants
+
+1. **No external replay:** inspection, recovery, preview and confirmation never rerun workers, tools, network requests, publishing, sending, purchases or other external work.
+2. **No inferred truth:** a journal marker, operation row, checkpoint, result receipt, scheduler status or operator acknowledgement proves only the local fact represented by that record.
+3. **Fail closed:** unknown schema, invalid hash chain, missing required data, contradictory markers, malformed values, stale proposal or incomplete bounded scan cannot be classified CLEAN.
+4. **One validator/policy:** all entry points delegate to one canonical integrity validator and one finding policy.
+5. **Inspection is read-only:** no operation finalization, state mutation or event append occurs during inspection or preview.
+6. **Explicit mutation:** only a typed, previewed, confirmed resolution can append a decision or perform permitted bookkeeping.
+7. **Append-only history:** operator decisions are new events; the records that caused the incident are never deleted or rewritten.
+8. **Idempotency:** retrying the same confirmation cannot create a second logical decision.
+9. **Snapshot identity:** all inputs and findings bind to the same cycle ID, checkpoint generation/revision and journal head.
+10. **Least privilege:** no arbitrary SQL, free-form state patch, force-commit, ignore-integrity-error or status setter.
+11. **Bounded work:** scans have explicit event/row/time limits; hitting a limit returns INCOMPLETE, never a partial CLEAN.
+12. **Local-first:** no cloud runtime service, third-party model or external network dependency.
+13. **No deployment branch changes:** all work remains on `brain-v2`; `main` is deployment-sensitive.
+
+## 3. Trust model and guarantee boundary
+
+### 3.1 What the local database can prove
+
+The local SQLite database can establish internal consistency among:
+- the append-only event sequence and its hash chain;
+- operation rows and their journal markers;
+- result-commit envelopes and compensation outcomes;
+- evidence rows and their journal history;
+- checkpoint payloads, generations and journal anchors;
+- reconstructed cycle state and scheduler snapshots.
+
+### 3.2 What it cannot prove
+
+The database cannot prove that an external action actually occurred merely because a local receipt or operation is committed. It also cannot provide cryptographic authenticity against an attacker who can rewrite the SQLite database and recompute all unkeyed hashes. Hashes/checksums in this contract detect row-only changes, accidental corruption and inconsistent writes; they are not a keyed signature.
+
+Independent external outcome verification requires separate, provenance-bearing evidence. C05 must not invent that evidence or treat an operator acknowledgement as proof.
+
+## 4. Canonical ownership and source of truth
+
+| Record family | Canonical history | Materialized/current view | C05 rule |
+|---|---|---|---|
+| Event journal | Append-only `events` chain | None | Verify global sequence, previous hash, event hash, event schema and cycle identity |
+| Operations | Operation marker events | `operations` row | Recompute request/result digests and bind every marker to row identity/state |
+| Result ingestion | Result-commit envelope events | Cycle receipt + scheduler terminal record | Validate one shared state machine and strict compensation flag |
+| Evidence | `evidence_recorded/evidence_updated` events | `evidence_records` row | Replay checksum/status chain and compare final row |
+| Cycle checkpoint | Runtime checkpoint generation and anchor | `runtime_checkpoints` | Canonical checkpoint format after migration |
+| Legacy checkpoint | Historical compatibility only | `checkpoints` | Cross-check with runtime checkpoint while compatibility is retained; then retire reader/table only after migration tests |
+
+Neither a materialized table row nor an event marker alone is sufficient when its paired record is required by the contract.
+
+## 5. Proposed public API boundary
+
+These are proposed C05 domain operations, not current implemented symbols.
+
+### 5.1 Read-only operations
+
+- `inspect_cycle(cycle_id, limits)` — returns one canonical `RecoveryInspection`.
+- `list_reconciliation_cases(cursor, limit)` — bounded stable pagination over unresolved cases.
+- `preview_resolution(cycle_id, request)` — validates a typed request and returns a read-only proposal.
+- `explain_finding(finding_id)` — returns source records, journal sequences, provenance, affected invariants and allowed next steps.
+
+### 5.2 Mutating operation
+
+- `confirm_resolution(proposal_id, confirmation)` — revalidates all preview preconditions inside one SQLite write transaction and appends exactly one decision event. It does not execute external work.
+
+### 5.3 Compatibility entry points
+
+- `CycleRuntime.recover()` must become an adapter to the canonical inspection/reconciliation service; it must not own a parallel validator.
+- `RecoveryManager.recover()` must become a legacy compatibility adapter over the same canonical engine or be deprecated after callers/tests migrate.
+- `audit_recovery_path()` must call the canonical inspection engine and expose the same finding set; it must not select a separate default reader.
+- Existing report fields may be retained temporarily through adapters, but no old boolean may be reinterpreted as external success or resume authorization.
+
+## 6. Canonical report and finding contracts
+
+### 6.1 RecoveryInspection
+
+Required fields:
+- `cycle_id`
+- `checkpoint_generation`
+- `checkpoint_revision`
+- `checkpoint_journal_seq`
+- `journal_head_seq`
+- `journal_head_hash`
+- `schema_version`
+- `policy_version`
+- `scan_complete`
+- `classification`
+- `findings`
+- `operation_summary`
+- `evidence_summary`
+- `candidate_checkpoint` (inspection-only immutable view)
+- `external_outcome_status` (must remain UNKNOWN unless independently evidenced)
+
+### 6.2 Finding
+
+Each finding contains:
+- stable `finding_id` and `code`;
+- `severity` and `classification` (INTEGRITY_FAILURE, BOOKKEEPING_DIVERGENCE, EXTERNAL_OUTCOME_UNCERTAIN, EVIDENCE_QUALITY, SCAN_INCOMPLETE);
+- `cycle_id`, checkpoint generation/revision, relevant journal sequence(s);
+- record identities (operation ID, task ID, evidence ID, proposal ID where applicable);
+- source references and deterministic explanation;
+- allowed resolution kinds (possibly empty);
+- `blocking` and `non_resolvable` flags;
+- observed values and expected invariant, without copying private payloads unnecessarily.
+
+### 6.3 Classification vocabulary
+
+- `CLEAN_BOOKKEEPING`: all required local records are consistent; this does not prove external truth and does not itself authorize resume.
+- `BOOKKEEPING_FINALIZATION_CANDIDATE`: a narrowly proven APPLIED operation can be finalized as bookkeeping only through the permitted policy.
+- `REVIEW_REQUIRED`: one or more resolvable/uncertain findings require operator review.
+- `RECOVERY_REFUSED`: durable integrity or schema is not trustworthy.
+- `INCOMPLETE_SCAN`: configured row/event/time limit reached; no clean classification is permitted.
+
+Do not expose an ambiguous `safe=True` or `success=True` as a synonym for any of these classifications.
+
+## 7. Canonical state machines
+
+### 7.1 Operation envelope
+
+| Current state | Event | Next state | Rule |
+|---|---|---|---|
+| absent | operation_prepared | PREPARED | Requires unique op_id, cycle_id, kind, canonical request and request_hash |
+| PREPARED | operation_applied | APPLIED | Requires matching op_id/kind and result digest |
+| APPLIED | operation_committed | COMMITTED | Requires matching op_id/kind/result digest |
+| PREPARED | operation_aborted | ABORTED | Requires matching op_id/kind and non-empty reason |
+| COMMITTED | any later transition | invalid | Terminal |
+| ABORTED | any later transition with same op_id | invalid | New attempt requires a new op_id |
+
+APPLIED must never be converted to ABORTED because owners may already hold the effect. An APPLIED operation may be finalized as COMMITTED only when the durable checkpoint proves the local bookkeeping effect at or beyond the recorded revision, all owner invariants pass, all operation/journal/evidence checks pass, and no unresolved finding exists. This finalization changes bookkeeping only.
+
+### 7.2 Result-commit envelope
+
+| Current state | Event | Next state | Retry policy |
+|---|---|---|---|
+| absent | result_commit_prepared | PREPARED | No retry while open |
+| PREPARED | result_commit_committed | COMMITTED | Terminal; no retry |
+| PREPARED | result_commit_aborted with strict boolean true | COMPENSATED_ABORT | Retry may be allowed after fresh validation |
+| PREPARED | result_commit_aborted with false/missing/null/string/malformed flag | UNRESOLVED_ABORT | No retry; manual review |
+| COMMITTED | any later prepare | invalid | Terminal |
+
+A compensation flag proves only the local rollback path reported success. It does not prove external work did not occur. For that reason a compensated abort may permit a new local attempt only if the task remains eligible and all state/scheduler checks pass; it never erases uncertainty about an external side effect.
+
+### 7.3 Evidence history
+
+For each `(cycle_id, evidence_id)`:
+1. Exactly one initial `evidence_recorded` event creates the identity and initial checksum.
+2. The row's `recorded_seq` equals that event sequence.
+3. Each `evidence_updated` event references the previous checksum and includes the new checksum and status_from/status_to.
+4. Event order is strictly increasing and status transitions follow `allowed_status_transition`.
+5. The final checksum/status reconstructed from the event chain equals the row payload/checksum/status.
+6. Orphan, duplicate, missing, malformed, reordered or forked markers are blockers.
+
+Evidence replacement is additive in provenance: a new record is preferred where a change would rewrite source identity or erase contradiction history.
+
+## 8. Required validators
+
+### 8.1 Global journal validator
+
+- Validate strict sequence continuity and hash linkage.
+- Validate strict JSON with duplicate-key rejection.
+- Validate event type and payload schema, cycle ID, non-bool integer sequence and allowed fields.
+- Unknown event types fail closed for recovery; bounded unknown metadata cannot be silently ignored.
+
+### 8.2 Operation-row/journal validator
+
+For every operation row:
+- strict string IDs/kind/state;
+- request/result must decode to expected object types;
+- recompute `request_hash(kind, request)`;
+- compare prepare marker `op_id/kind/request_hash` to the row;
+- compare every applied/committed/aborted marker `op_id/kind` to the row;
+- bind the applied result to a canonical result digest stored in the applied and terminal markers;
+- verify exact state/marker transition and sequence positions;
+- detect missing, duplicate, orphan, contradictory and dangling records;
+- reject malformed sequence values, including bools where integers are expected.
+
+### 8.3 Result-commit validator
+
+- One shared pure state-machine validator used by RecoveryManager adapter, CycleRuntime adapter, journal_integrity, journal_commit_inspector and RecoveryAudit.
+- Require strict boolean compensation flag on abort.
+- Permit retry only after a validated compensated abort; reject retry after commit; unresolved abort remains open for review.
+- Validate task_id/agent_id identity consistency across all markers.
+- Validate committed scheduler status vocabulary but do not infer claim truth from it.
+
+### 8.4 Evidence journal validator
+
+- Replay initial and update checksum chain.
+- Validate `recorded_seq`, previous/new checksums, identity and status transitions.
+- Compare reconstructed final record with row.
+- Require exact one-to-one marker/row mapping.
+
+### 8.5 Checkpoint validator
+
+- Runtime checkpoint is canonical.
+- Validate schema version, cycle ID, generation and revision as strict non-bool integers/strings as applicable.
+- Validate payload checksum.
+- Store and verify the journal anchor event hash as part of the checkpoint binding.
+- During migration, compare legacy and runtime checkpoint cycle ID, payload identity, anchor sequence and event hash. Any divergence blocks clean recovery.
+- Legacy checkpoint payload requires a versioned checksum or must be treated as untrusted compatibility input.
+- No silent fallback from a corrupt runtime checkpoint to the legacy checkpoint.
+
+### 8.6 Cross-owner validator
+
+- Bind cycle state, scheduler snapshot, dispatch records, result receipts, evidence and budget to the same cycle ID and checkpoint generation/revision.
+- Validate every serialized field type before membership, sorting or indexing.
+- Unknown/missing/non-string result status is MALFORMED_RESULT_STATUS, not an ordinary failure.
+- Catch validator exceptions at the inspection boundary and convert them to typed blockers while preserving diagnostic exception class.
+- One malformed field cannot abort the report or produce CLEAN.
+
+## 9. Resolution policy matrix
+
+| Finding family | Allowed action | Forbidden interpretation |
+|---|---|---|
+| Clean local bookkeeping | No decision required | Not proof of external outcome |
+| APPLIED operation with complete durable proof | Narrow bookkeeping finalization, automatic only under explicit invariant gate or preview/confirm during migration | Not replay; not proof that an external service acted |
+| Unknown external outcome | ACKNOWLEDGE_UNCERTAINTY, DEFER_REVIEW, ABANDON_CYCLE | Cannot mark success or clear uncertainty |
+| New independent evidence | ATTACH_EVIDENCE followed by fresh inspection | Cannot rewrite old evidence or auto-promote a claim |
+| Deterministic bookkeeping discrepancy | RECLASSIFY_BOOKKEEPING only for a named, mechanically proven rule | No arbitrary SQL/state patch |
+| Broken journal hash chain | No resolution command | Never override or rebuild silently |
+| Unknown schema/version | No resolution command | Never guess schema interpretation |
+| Invalid checkpoint checksum or missing required durable record | No resolution command | Never reconstruct missing truth from heuristics |
+| Contradictory terminal markers | No force-commit/force-abort | Never choose a winner without authoritative evidence |
+| False/missing/malformed compensation flag | Keep unresolved; evidence may be attached for investigation | Never treat as compensated or retryable |
+| Incomplete bounded scan | DEFER_REVIEW only if the case is retained as unresolved | Never classify partial scan CLEAN |
+
+Exact mapping of every emitted finding code to this table is a mandatory pre-implementation artifact. Unmapped codes default to non-resolvable STOP_AND_REVIEW.
+
+## 10. Preview/confirm protocol
+
+A proposal must bind:
+- proposal ID and unique idempotency key;
+- cycle ID;
+- checkpoint generation and revision;
+- journal head sequence and hash;
+- sorted finding IDs and canonical issue fingerprint;
+- requested resolution kind and normalized parameters;
+- policy and schema version;
+- evidence references and current status;
+- exact records/events to be written;
+- expected post-confirm classification;
+- expiry/validity boundary.
+
+Confirmation must re-read the database inside a `BEGIN IMMEDIATE` transaction and compare all bound values. Any generation, revision, journal head, issue fingerprint, evidence status, schema or policy change returns `STALE_PROPOSAL`; do not silently rebase a human decision.
+
+The transaction appends one immutable resolution-decision event and writes the idempotency record atomically. Unique constraints protect proposal ID and idempotency key. A retry after ambiguous client response returns the existing decision without appending another. If any write fails, the whole transaction rolls back.
+
+After commit, run a fresh inspection and return the new classification and remaining findings. A decision never deletes or rewrites original findings/events.
+
+## 11. Operator decision semantics
+
+- `ACKNOWLEDGE_UNCERTAINTY`: records that the external outcome remains unknown; may close the active notification only if policy permits. It does not mark the cycle or task successful.
+- `ABANDON_CYCLE`: records that the operator stops pursuing the cycle while preserving incomplete/failed status and all source records. It does not delete tasks/evidence/events.
+- `ATTACH_EVIDENCE`: appends a provenance-bearing record and triggers re-inspection; it does not mutate prior evidence.
+- `RECLASSIFY_BOOKKEEPING`: applies one exact mechanical rule whose preconditions were proved by inspection and bound in the proposal.
+- `DEFER_REVIEW`: retains the incident as unresolved and records the deferral. It is not completion.
+
+No action may use private/account data or the operator's identity/style for model learning. Any such use requires a separate explanation and explicit permission.
+
+## 12. Boundedness and concurrency
+
+- Define explicit maximum events, operations, evidence rows, payload bytes and wall-clock budget.
+- Every query is deterministic and paginated; cursors bind to the journal head.
+- If the scan budget is exceeded, return INCOMPLETE_SCAN with the last verified cursor and do not produce a clean result.
+- Use `BEGIN IMMEDIATE` for confirmation and preserve checkpoint generation CAS.
+- Two different proposals based on the same generation cannot both mutate it.
+- Two processes confirming the same proposal/idempotency key produce one decision.
+- Multi-host/distributed transactions are out of scope.
+
+## 13. Migration and rollout order
+
+1. Freeze finding codes and the finding-to-resolution policy matrix.
+2. Implement pure validators for operation, result-commit, evidence, checkpoint and cross-owner records.
+3. Compose them in one canonical read-only inspection service.
+4. Make RecoveryAudit call that service; remove fake-only clean-path confidence and add real LocalEventStore tests.
+5. Make CycleRuntime recovery delegate to the canonical validator. Separate inspection from bookkeeping finalization.
+6. Make RecoveryManager a compatibility adapter; cross-check legacy/runtime checkpoint rows while both formats exist.
+7. Migrate callers/tests, then deprecate the legacy reader and legacy checkpoint only after parity and migration tests pass.
+8. Implement typed proposal/confirmation with append-only decision event, transaction and idempotency.
+9. Add adversarial, multiprocess and crash tests.
+10. Run the full suite, record exact CI run, update ledger and commit only on `brain-v2`.
+
+No wholesale rewrite, no deletion of historical records, no arbitrary repair script, and no generated-code execution.
+
+## 14. Required adversarial acceptance matrix
+
+| ID | Mutation/scenario | Required outcome |
+|---|---|---|
+| T01 | Operation row request changed, journal untouched | REQUEST_HASH_MISMATCH; not CLEAN |
+| T02 | Operation kind/hash changed in row or prepare marker | MARKER_IDENTITY_MISMATCH |
+| T03 | Operation result changed without matching result digest | RESULT_DIGEST_MISMATCH |
+| T04 | Applied/terminal marker kind differs from row | MARKER_KIND_MISMATCH |
+| T05 | Missing/duplicate/orphan operation marker | Recovery refused or review required |
+| T06 | Result abort with compensation true then retry | Accepted only under retry policy and fresh owner validation |
+| T07 | Result abort false/missing/null/string/malformed then retry | UNRESOLVED_ABORT; retry rejected |
+| T08 | Result commit then retry | DUPLICATE_TERMINAL; retry rejected |
+| T09 | Same sequence tested through every inspector/adapter | Identical canonical finding set |
+| T10 | Evidence row payload+checksum changed, journal unchanged | EVIDENCE_JOURNAL_ROW_MISMATCH |
+| T11 | Evidence update missing/duplicate/reordered/forked | EVIDENCE_HISTORY_INVALID |
+| T12 | Legacy/runtime checkpoint divergence | CHECKPOINT_PARITY_MISMATCH |
+| T13 | Checkpoint anchor points to wrong cycle/hash | CHECKPOINT_ANCHOR_MISMATCH |
+| T14 | Missing/invalid schema, revision, generation or checksum | RECOVERY_REFUSED |
+| T15 | Malformed receipt status (missing/null/list/dict/unknown) with FAILED scheduler | MALFORMED_RESULT_STATUS |
+| T16 | Malformed dispatch task_id/status (list/dict/null) | Typed finding; recover() does not raise |
+| T17 | Two or more safe APPLIED candidates | Exactly one `decide` step |
+| T18 | Audit snapshot belongs to another cycle/revision | SNAPSHOT_IDENTITY_MISMATCH |
+| T19 | Preview then journal/generation/evidence/policy changes | STALE_PROPOSAL; no write |
+| T20 | Same idempotency key confirmed twice or concurrently | One durable decision |
+| T21 | Process dies at each confirmation write boundary | Either no decision or one complete decision |
+| T22 | Recovery called repeatedly | No external worker/tool/network call and no duplicate logical effect |
+| T23 | Result receipt says success but claims have no supporting evidence | Execution bookkeeping may be recorded; claims remain unverified |
+| T24 | Scan exceeds limits | INCOMPLETE_SCAN; never CLEAN |
+
+## 15. Acceptance criteria
+
+C05 may be marked complete only when:
+- all current readers use the same canonical validators and policy;
+- all durable row/event families are cross-validated;
+- abort/retry semantics are identical across every inspector;
+- no recovery path replays external work;
+- no local bookkeeping is presented as external truth;
+- preview/confirm is stale-safe, append-only, transactional and idempotent;
+- all required adversarial tests pass;
+- full pytest suite passes in CI;
+- documentation distinguishes source-verified guarantees from assumptions and untested limits.
+
+**Current status:** this contract is design-only. No runtime implementation has been changed for C05.

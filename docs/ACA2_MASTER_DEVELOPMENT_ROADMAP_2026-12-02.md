@@ -393,3 +393,12 @@ Workflow run 3 is pending at commit `5d4c68ab6e40c1c60f0a437ac1f1297fcb115f09`. 
 C00 is now COMPLETE as an audit/baseline cycle. All 157 Python files were scanned for the recovery/checkpoint/evidence caller set (84 source files, 73 test files), the recovery/persistence source review was recorded, and GitHub Actions run 3 passed the full prescribed suite: **672 passed in 13.65s** on Python 3.12.16.
 
 This is not a claim that C05 recovery defects are fixed. Findings 3N–3R remain open and are carried into C05 source/policy audit. No runtime code changed in C00; one test collection defect was fixed.
+
+
+### C05 source/policy audit and contract prepared (2026-12-03)
+
+C00 is closed. C05 source/policy audit is now documented in `docs/ACA2_C05_SOURCE_POLICY_AUDIT_2026-12-03.md`; the proposed contract is in `docs/ACA2_C05_RECOVERY_INTEGRITY_CONTRACT_2026-12-03.md`.
+
+The audit identifies split recovery authority, RecoveryAudit omission of operation/evidence verifiers, incomplete operation-row/journal binding, compensation/retry policy disagreement, shallow legacy envelope accounting, evidence history gaps, checkpoint parity/anchor gaps, malformed status/type handling, multiple decide steps, and audit snapshot identity binding. Positive atomic write properties and no-external-replay boundaries are preserved.
+
+The contract is design-only. No C05 runtime code has been changed. Next gate: independent adversarial review of the exact `brain-v2` branch and contract; reconcile review findings against source, then freeze policy/test matrix before implementation.

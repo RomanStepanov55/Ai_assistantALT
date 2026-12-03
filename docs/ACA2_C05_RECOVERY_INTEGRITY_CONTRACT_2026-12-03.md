@@ -306,10 +306,44 @@ This map is normative. Implementations and compatibility adapters must emit thes
 | COMPENSATION_OWNER_MISSING, COMPENSATION_BASELINE_MISMATCH, COMPENSATION_AFTER_DIGEST_UNVERIFIED, COMPENSATION_SNAPSHOT_MISMATCH | REVIEW_REQUIRED | blocking / unresolved abort; no retry or finalization | DEFER_REVIEW, ABANDON_CYCLE |
 | CHECKPOINT_PARITY_MISMATCH, CHECKPOINT_ANCHOR_MISMATCH, CHECKPOINT_CHECKSUM_INVALID, SNAPSHOT_IDENTITY_MISMATCH, EVIDENCE_HISTORY_INVALID, EVIDENCE_JOURNAL_ROW_MISMATCH | RECOVERY_REFUSED | blocking / non-resolvable | none |
 | MISSING_NONTERMINAL_MARKER, DANGLING_PREPARE, OUTER_INNER_STATE_INCOMPLETE, CYCLE_HAS_IN_PROGRESS_OPERATION, PARTIAL_FINALIZATION | REVIEW_REQUIRED | blocking / resolvable only by DEFER_REVIEW or ABANDON_CYCLE where allowed | DEFER_REVIEW, ABANDON_CYCLE |
-| UNRESOLVED_ABORT, STALE_PROPOSAL, STALE_FINALIZATION_CANDIDATE, INCOMPLETE_SCAN | REVIEW_REQUIRED or INCOMPLETE_SCAN as named | blocking / no automatic retry or finalization | DEFER_REVIEW; stale cases require fresh inspection/preview, not a resolution override |
+| UNRESOLVED_ABORT, STALE_PROPOSAL, STALE_FINALIZATION_CANDIDATE | REVIEW_REQUIRED | blocking / no automatic retry or finalization | DEFER_REVIEW; stale cases require fresh inspection/preview, not a resolution override |
+| INCOMPLETE_SCAN | INCOMPLETE_SCAN | blocking / non-resolvable until a complete bounded scan is run | no resolution override; rerun a complete scan |
 | CLEAN_BOOKKEEPING, BOOKKEEPING_FINALIZATION_CANDIDATE | corresponding classification | non-blocking only after every validator passes | no operator repair; candidate may use §16 gate |
 
-The exact emitted-code registry must be implemented as a closed enum and reviewed against this table before runtime work. `CROSS_PROTOCOL_STATE_MISMATCH` is refusal-only and is never mapped to REVIEW_REQUIRED. Incomplete but non-contradictory cross-protocol pairs use `OUTER_INNER_STATE_INCOMPLETE` or `MISSING_NONTERMINAL_MARKER`, both review-only. Similar-sounding codes are not interchangeable. In particular, `CROSS_PROTOCOL_STATE_MISMATCH` is emitted only for contradictory terminal pairs or `APPLIED × COMMITTED` with `accepted=False`; `OUTER_INNER_STATE_INCOMPLETE` is emitted for incomplete but non-contradictory pairs (including outer PREPARED/ABORTED with an inner terminal or outer APPLIED with absent/PREPARED/COMPENSATED_ABORT/UNRESOLVED_ABORT); `MISSING_NONTERMINAL_MARKER` is reserved for a single missing non-terminal marker with an otherwise intact chain. `DUPLICATE_PREPARE` is a new prepare after an existing terminal envelope; `DUPLICATE_TERMINAL` is a second terminal after a valid prepare/terminal sequence; `TERMINAL_WITHOUT_PREPARE` is a terminal marker with no preceding prepare. T05's exact split is: orphan/duplicate/terminal-without-prepare/contradictory terminal → `RECOVERY_REFUSED` and `non_resolvable=true`; one missing non-terminal marker with an otherwise valid chain → `REVIEW_REQUIRED` and `non_resolvable=false`.
+The exact emitted-code registry must be implemented as a closed enum and reviewed against this table before runtime work. Every code has exactly one classification. `CROSS_PROTOCOL_STATE_MISMATCH` is refusal-only; `OUTER_INNER_STATE_INCOMPLETE` is review-only; `CYCLE_HAS_IN_PROGRESS_OPERATION` is the cycle-aggregate code for open PREPARED pairs. `MISSING_NONTERMINAL_MARKER` is reserved exclusively for T05's single missing non-terminal journal marker and MUST NOT be emitted by the §8.3 cross-protocol matrix. The exact T28 matrix oracle is normative:
+
+| Outer × inner cell | Exact finding code | Cell classification |
+|---|---|---|
+| PREPARED × absent | CYCLE_HAS_IN_PROGRESS_OPERATION | IN_PROGRESS |
+| PREPARED × PREPARED | CYCLE_HAS_IN_PROGRESS_OPERATION | IN_PROGRESS |
+| PREPARED × COMMITTED | OUTER_INNER_STATE_INCOMPLETE | REVIEW_REQUIRED |
+| PREPARED × COMPENSATED_ABORT | OUTER_INNER_STATE_INCOMPLETE | REVIEW_REQUIRED |
+| PREPARED × UNRESOLVED_ABORT | OUTER_INNER_STATE_INCOMPLETE | REVIEW_REQUIRED |
+| APPLIED × absent | OUTER_INNER_STATE_INCOMPLETE | REVIEW_REQUIRED |
+| APPLIED × PREPARED | OUTER_INNER_STATE_INCOMPLETE | REVIEW_REQUIRED |
+| APPLIED × COMMITTED, accepted=true | BOOKKEEPING_FINALIZATION_CANDIDATE | BOOKKEEPING_FINALIZATION_CANDIDATE |
+| APPLIED × COMMITTED, accepted=false | CROSS_PROTOCOL_STATE_MISMATCH | RECOVERY_REFUSED |
+| APPLIED × COMPENSATED_ABORT | OUTER_INNER_STATE_INCOMPLETE | REVIEW_REQUIRED |
+| APPLIED × UNRESOLVED_ABORT | OUTER_INNER_STATE_INCOMPLETE | REVIEW_REQUIRED |
+| COMMITTED accepted=true × absent | CROSS_PROTOCOL_STATE_MISMATCH | RECOVERY_REFUSED |
+| COMMITTED accepted=true × PREPARED | CROSS_PROTOCOL_STATE_MISMATCH | RECOVERY_REFUSED |
+| COMMITTED accepted=true × COMMITTED | no finding | CLEAN_BOOKKEEPING candidate |
+| COMMITTED accepted=true × COMPENSATED_ABORT | CROSS_PROTOCOL_STATE_MISMATCH | RECOVERY_REFUSED |
+| COMMITTED accepted=true × UNRESOLVED_ABORT | CROSS_PROTOCOL_STATE_MISMATCH | RECOVERY_REFUSED |
+| COMMITTED accepted=false × absent | CROSS_PROTOCOL_STATE_MISMATCH | RECOVERY_REFUSED |
+| COMMITTED accepted=false × PREPARED | CROSS_PROTOCOL_STATE_MISMATCH | RECOVERY_REFUSED |
+| COMMITTED accepted=false × COMMITTED | CROSS_PROTOCOL_STATE_MISMATCH | RECOVERY_REFUSED |
+| COMMITTED accepted=false × COMPENSATED_ABORT | no finding, only with valid proof | CLEAN_BOOKKEEPING candidate |
+| COMMITTED accepted=false × UNRESOLVED_ABORT | CROSS_PROTOCOL_STATE_MISMATCH | RECOVERY_REFUSED |
+| COMMITTED with non-boolean accepted × any inner | MALFORMED_ACCEPTED_FLAG | RECOVERY_REFUSED |
+| ABORTED × absent | OUTER_INNER_STATE_INCOMPLETE | REVIEW_REQUIRED |
+| ABORTED × PREPARED | OUTER_INNER_STATE_INCOMPLETE | REVIEW_REQUIRED |
+| ABORTED × COMMITTED | CROSS_PROTOCOL_STATE_MISMATCH | RECOVERY_REFUSED |
+| ABORTED × COMPENSATED_ABORT | OUTER_INNER_STATE_INCOMPLETE | REVIEW_REQUIRED |
+| ABORTED × UNRESOLVED_ABORT | OUTER_INNER_STATE_INCOMPLETE | REVIEW_REQUIRED |
+| Any terminal outer state × later prepare for same op_id | DUPLICATE_PREPARE | RECOVERY_REFUSED |
+
+No other code is permitted for a T28 cell. T05's exact split remains separate: orphan/duplicate/terminal-without-prepare/contradictory journal terminal → `RECOVERY_REFUSED` and `non_resolvable=true`; one missing non-terminal journal marker with an otherwise intact chain → `MISSING_NONTERMINAL_MARKER`, `REVIEW_REQUIRED` and `non_resolvable=false`. `DUPLICATE_TERMINAL` is a second terminal after a valid prepare/terminal sequence; `TERMINAL_WITHOUT_PREPARE` is a terminal marker with no preceding prepare.
 
 All request digests in all validators are computed through the one existing `LocalEventStore.request_hash(kind, request)` path, which itself uses the repository's canonical `_canonical` serialization. No validator may implement an independent JSON serialization or digest recipe. The result digest uses the same canonical serializer helper with a separately domain-tagged payload; the exact domain tag and canonical bytes are frozen with the validator implementation tests before implementation is accepted.
 
@@ -403,7 +437,7 @@ No wholesale rewrite, no deletion of historical records, no arbitrary repair scr
 | T25 | Scheduler.finish mutates scheduler then raises; receipt rollback succeeds | Compensation is not marked successful unless scheduler is also proven restored |
 | T26 | Result-commit envelope task/agent/op_id/request digest does not match the outer operation row | RESULT_ENVELOPE_OPERATION_MISMATCH |
 | T27 | Process interruption after result prepare | Local result may be re-ingested only from the same verified durable request; worker is never called again; otherwise unresolved |
-| T28 | Enumerate every outer × inner pair in §8.3 | Assert the exact code for each cell: terminal contradictions use refusal-only `CROSS_PROTOCOL_STATE_MISMATCH`; incomplete but non-contradictory pairs use review-only `OUTER_INNER_STATE_INCOMPLETE` or `MISSING_NONTERMINAL_MARKER`; permit the explicitly legal T29 pair and flag missing abort markers |
+| T28 | Enumerate every outer × inner pair in §8.3 | Assert exactly the per-cell code in §9.1's T28 oracle table; no alternatives are accepted. `MISSING_NONTERMINAL_MARKER` is T05-only. Include the legal T29 pair, malformed accepted flag, all refusal cells, all review cells and both PREPARED IN_PROGRESS cells |
 | T29 | Rejected command has accepted=False, outer COMMITTED and inner COMPENSATED_ABORT | Legal only with a valid versioned per-owner compensation proof; outer COMMITTED means durable rejected command, never task success |
 | T30 | Scheduler.finish mutates status then raises; state receipt rollback succeeds | Scheduler snapshot mismatch blocks compensation success and outer operation finalization |
 

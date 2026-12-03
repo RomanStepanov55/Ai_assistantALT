@@ -95,3 +95,8 @@ C05 remains **design-only**. Do not modify runtime or test code until:
 - the owner approves any genuinely ambiguous policy decision.
 
 All work remains on `brain-v2`. The `main` branch is untouched.
+
+
+### Follow-up consistency correction — T28 code oracle
+
+A post-edit consistency pass found that T28 still described every cross-protocol mismatch as `CROSS_PROTOCOL_STATE_MISMATCH`, which conflicted with the new refusal-only mapping. Contract §8.3/T28 and the test plan now require exact per-cell codes: terminal contradictions use refusal-only `CROSS_PROTOCOL_STATE_MISMATCH`; incomplete but non-contradictory pairs use review-only `OUTER_INNER_STATE_INCOMPLETE` or `MISSING_NONTERMINAL_MARKER`. Removed a duplicate code entry from §9.1 and made the §10 expiry comparison use the explicit UTC epoch-seconds field names. Documentation-only; no tests run.

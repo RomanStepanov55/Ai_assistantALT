@@ -539,3 +539,17 @@ No other production Python file contains these direct call patterns. The live Te
 This closes the **Python source/test caller inventory** for the searched symbols. It does not prove absence of dynamic imports/reflection, non-Python integrations, or call patterns outside the searched symbol set. The repository tree contains no root `main.py`; the earlier fetch attempt for that path returned 404.
 
 **C00 disposition:** source inventory and recovery/persistence source pass are complete. C00 remains **PARTIAL / TEST BASELINE BLOCKED** because ChatGPT has not executed the prescribed suite in a reproducible checkout, and the repository does not currently declare a dedicated test dependency manifest. No runtime source or tests changed.
+
+
+## 3U. Test reproducibility gap addressed; CI run pending
+
+After the static caller inventory, the test setup was inspected against `AGENTS.md`. The prescribed command is `python -m pytest tests/ -x -q`, but neither `requirements.txt` nor `requirements-training.txt` declared pytest, and no `requirements-dev.txt`, `pyproject.toml`, `setup.cfg`, or `tox.ini` existed. There was also no workflow under `.github/workflows/`.
+
+A minimal test-environment setup was added on `brain-v2` only:
+- `requirements-dev.txt` includes the application requirements and `pytest>=8.0,<10.0`.
+- `.github/workflows/aca2-tests.yml` runs the canonical pytest command on pushes and pull requests targeting `brain-v2` only; it has read-only contents permission and no secrets.
+- README test instructions now match `AGENTS.md`; historical test-count claims were removed in favor of actual CI output.
+- README skill-synthesis claims and command references were corrected to match the fail-closed implementation.
+- Two test methods in `tests/test_local_event_store.py` were moved above the `if __name__ == "__main__"` guard so pytest can collect them. This is a test-only correction; no runtime behavior changed.
+
+GitHub Actions run 3 was observed in `in_progress` at commit `5d4c68ab6e40c1c60f0a437ac1f1297fcb115f09`. No passing/failing test result is claimed until the run completes and its job logs/count are inspected. C00 remains PARTIAL / CI VERIFICATION PENDING.

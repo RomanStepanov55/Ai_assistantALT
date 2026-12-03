@@ -762,3 +762,8 @@ Source review found CycleRuntime.__init__ directly assigns scheduler.budget when
 ### 2026-12-03 — C05-SRC-32 runtime nested-lock call graph
 
 The proposed outer lease spans CycleRuntime._run() and _persist_snapshot(), which call state.snapshot/revision, scheduler snapshot/configuration and BudgetManager.snapshot while owner locks are held. T56 was strengthened to exercise full ingestion success/compensation paths under bounded timeouts. Potential deadlock only; no implementation or runtime tests yet.
+
+
+### 2026-12-03 — C05-SRC-33 runtime collaborator identity
+
+CycleRuntime currently stores all collaborators as public rebindable attributes. The owner lease would be invalid if methods could be redirected to another state/scheduler/store/journal/budget mid-operation. Contract now requires read-only references and identity stability; scheduler-only budget construction resolves to one canonical runtime budget. T61 added. No runtime/test source changed; C05 remains NOT FROZEN.

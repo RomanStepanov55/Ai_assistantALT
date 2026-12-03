@@ -8,7 +8,7 @@
 - Default branch: `main`
 - **Review branch: `brain-v2`**
 - Latest Grok-reviewed runtime/test snapshot: `8e24cffb3c609056f6e46b9d0fe4488c9303cf97`
-- Exact revised documentation snapshot for this review packet: `9b89394c70e8bee5f7c7d059e86482b2fb751d61` (the packet update itself follows in the next commit)
+- Exact revised documentation snapshot for this review packet: `7ba2f00a4d4996d1b03171fffee60babba187a2b` (the packet update itself follows in the next commit)
 - Branch tree: https://github.com/RomanStepanov55/Ai_assistantALT/tree/brain-v2
 - Runtime and test files are unchanged from the reviewed snapshot; all subsequent changes through the documentation snapshot above are documentation-only. The compare from `3cd6ded` through this snapshot contains no changes outside `docs/`.
 
@@ -168,7 +168,7 @@ Report each remaining issue with severity, classification, exact section/source,
 
 The exact documentation target for this review is commit bfb8e35f0e982b8056f9b4e51dcbf2c5d1435138 on brain-v2. Since the prior reviewed runtime/test snapshot 8e24cffb3c609056f6e46b9d0fe4488c9303cf97, the intervening changes are documentation-only. The current review packet update itself follows the target snapshot.
 
-Two additional source-level conditions are now recorded as C05-SRC-25 and C05-SRC-26, and the formal matrix/test plan is extended to T01–T55:
+Two additional source-level conditions are now recorded as C05-SRC-25 and C05-SRC-26, and the formal matrix/test plan is extended to T01–T56:
 
 1. **C05-SRC-25 — CognitiveStateManager lock closure.** The current manager exposes five mutators: update_state, set_step_lists, set_evidence_ids, transition and replace_budget_snapshot. Its observation surfaces are status, revision, checkpoint and snapshot. Confirm the contract requires one shared cycle_state mutex across every listed method, not merely update_state call receipts; verify the test plan T54 exercises concurrent attempts on each surface and prevents mixed snapshots or unreceipted revision changes.
 2. **C05-SRC-26 — BudgetManager lock closure.** The current BudgetManager exposes consume/refund mutations, read APIs remaining/check/snapshot, a public mutable usage dataclass and rebindable limits attribute. Direct calls bypass the scheduler mutex. Confirm the proposed dedicated budget mutex serializes all APIs, external mutable references/rebinding are prevented, scheduler budget-object identity and full limits/usage snapshot remain unchanged, and the global order cycle_state → scheduler → budget → SQLite is deadlock-safe. Verify T55 covers direct concurrent calls, mutation bypasses, and lock-order stress.
@@ -187,7 +187,10 @@ Required review:
 - Is the fixed lock order compatible with AgentScheduler.assign() calling BudgetManager.check()/consume(), and can any reverse order cause deadlock?
 - Are prepare durability, owner/dependency locks, live post-compensation snapshots and abort append still correctly ordered?
 - Do T49, T54 and T55 have concrete fixtures, exact oracles and correct test ownership?
-- Are all T01–T55 IDs present in both contract and plan, with no stale “53 cases” references?
+- Are all T01–T56 IDs present in both contract and plan, with no stale “53 cases” references?
 - Identify any remaining unprotected state, public attribute or bypass path.
 
 Do not modify code or the repository. Distinguish source facts, contract gaps, test gaps and potential risks. Finish with one verdict: ACCEPT, ACCEPT WITH CONDITIONS or REJECT. C05 remains NOT FROZEN until this independent review accepts the contract.
+
+
+The latest nested-lock review condition is C05-SRC-27. The current scheduler call graph nests ready_tasks → dependency_ready → _refresh_blocked and assign/finish/cancel/status → _refresh_blocked; BudgetManager.consume → check. A plain non-reentrant lock around each public method would self-deadlock. Confirm the contract's RLock-or-private-locked-helper requirement and T56's bounded-timeout coverage. Distinguish this potential implementation deadlock from a current runtime defect; no mutex implementation or deadlock reproduction exists.

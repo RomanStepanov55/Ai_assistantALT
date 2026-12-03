@@ -7,7 +7,7 @@
 - Public repository: https://github.com/RomanStepanov55/Ai_assistantALT
 - Default branch: `main`
 - **Review branch: `brain-v2`**
-- Review revision: `1f90939f5bc9920785b7cf80782d79357be8eb76`
+- Review revision: `52f059c064e81c7a9035bd13650fb29361c476b6`
 - Branch tree: https://github.com/RomanStepanov55/Ai_assistantALT/tree/brain-v2
 - Commit: https://github.com/RomanStepanov55/Ai_assistantALT/commit/1f90939f5bc9920785b7cf80782d79357be8eb76
 
@@ -26,30 +26,30 @@ The C05 audit and contract are design-only. No C05 runtime implementation has be
 
 | File | Review focus |
 |---|---|
-| [brain/recovery_manager.py](../blob/brain-v2/brain/recovery_manager.py#L1) | Legacy checkpoint reader, replay allowlist, shallow operation/result envelope tracking |
-| [brain/recovery_audit.py](../blob/brain-v2/brain/recovery_audit.py#L1) | Default RecoveryManager selection, audit composition, cycle/snapshot identity binding |
-| [brain/cycle_runtime.py](../blob/brain-v2/brain/cycle_runtime.py#L144) | Runtime protocol; inspect `_run` around lines 250–320, `ingest_result` around 630–675, `_validate_snapshot` around 816–955, `recover` around 956–1245 |
-| [brain/local_event_store.py](../blob/brain-v2/brain/local_event_store.py#L1) | Operation protocol, request hash, evidence rows/markers, legacy/runtime checkpoints, transactions and checksums |
-| [brain/journal_integrity.py](../blob/brain-v2/brain/journal_integrity.py#L1) | Operation row/journal reconciliation and result-commit retry semantics |
-| [brain/journal_commit_inspector.py](../blob/brain-v2/brain/journal_commit_inspector.py#L1) | Separate result-commit state machine and retry disagreement |
-| [brain/result_ingestion.py](../blob/brain-v2/brain/result_ingestion.py#L1) | Receipt update, scheduler finish, rollback and compensation flag |
-| [brain/task_orchestrator.py](../blob/brain-v2/brain/task_orchestrator.py#L200) | Scheduler finish mutation order |
-| [brain/runtime_reconciliation.py](../blob/brain-v2/brain/runtime_reconciliation.py#L1) | Durable checkpoint/evidence reconciliation |
-| [brain/evidence_store.py](../blob/brain-v2/brain/evidence_store.py#L1) | Evidence status-transition policy |
-| [brain/contracts.py](../blob/brain-v2/brain/contracts.py#L90) | Checkpoint and evidence contract validation |
-| [brain/result_commit_inspector.py](../blob/brain-v2/brain/result_commit_inspector.py#L1) | Receipt/scheduler status validation |
+| [brain/recovery_manager.py](https://github.com/RomanStepanov55/Ai_assistantALT/blob/brain-v2/brain/recovery_manager.py#L1) | Legacy checkpoint reader, replay allowlist, shallow operation/result envelope tracking |
+| [brain/recovery_audit.py](https://github.com/RomanStepanov55/Ai_assistantALT/blob/brain-v2/brain/recovery_audit.py#L1) | Default RecoveryManager selection, audit composition, cycle/snapshot identity binding |
+| [brain/cycle_runtime.py](https://github.com/RomanStepanov55/Ai_assistantALT/blob/brain-v2/brain/cycle_runtime.py#L144) | Runtime protocol; inspect `_run` around lines 250–320, `ingest_result` around 630–675, `_validate_snapshot` around 816–955, `recover` around 956–1245 |
+| [brain/local_event_store.py](https://github.com/RomanStepanov55/Ai_assistantALT/blob/brain-v2/brain/local_event_store.py#L1) | Operation protocol, request hash, evidence rows/markers, legacy/runtime checkpoints, transactions and checksums |
+| [brain/journal_integrity.py](https://github.com/RomanStepanov55/Ai_assistantALT/blob/brain-v2/brain/journal_integrity.py#L1) | Operation row/journal reconciliation and result-commit retry semantics |
+| [brain/journal_commit_inspector.py](https://github.com/RomanStepanov55/Ai_assistantALT/blob/brain-v2/brain/journal_commit_inspector.py#L1) | Separate result-commit state machine and retry disagreement |
+| [brain/result_ingestion.py](https://github.com/RomanStepanov55/Ai_assistantALT/blob/brain-v2/brain/result_ingestion.py#L1) | Receipt update, scheduler finish, rollback and compensation flag |
+| [brain/task_orchestrator.py](https://github.com/RomanStepanov55/Ai_assistantALT/blob/brain-v2/brain/task_orchestrator.py#L200) | Scheduler finish mutation order |
+| [brain/runtime_reconciliation.py](https://github.com/RomanStepanov55/Ai_assistantALT/blob/brain-v2/brain/runtime_reconciliation.py#L1) | Durable checkpoint/evidence reconciliation |
+| [brain/evidence_store.py](https://github.com/RomanStepanov55/Ai_assistantALT/blob/brain-v2/brain/evidence_store.py#L1) | Evidence status-transition policy |
+| [brain/contracts.py](https://github.com/RomanStepanov55/Ai_assistantALT/blob/brain-v2/brain/contracts.py#L90) | Checkpoint and evidence contract validation |
+| [brain/result_commit_inspector.py](https://github.com/RomanStepanov55/Ai_assistantALT/blob/brain-v2/brain/result_commit_inspector.py#L1) | Receipt/scheduler status validation |
 
 ## 4. Relevant tests
 
-- [tests/test_recovery_audit.py](../blob/brain-v2/tests/test_recovery_audit.py)
-- [tests/test_recovery_manager.py](../blob/brain-v2/tests/test_recovery_manager.py)
-- [tests/test_journal_commit_inspector.py](../blob/brain-v2/tests/test_journal_commit_inspector.py)
-- [tests/test_result_ingestion_compensation.py](../blob/brain-v2/tests/test_result_ingestion_compensation.py)
-- [tests/test_runtime_faults.py](../blob/brain-v2/tests/test_runtime_faults.py)
-- [tests/test_runtime_adversarial.py](../blob/brain-v2/tests/test_runtime_adversarial.py)
-- [tests/test_runtime_durability.py](../blob/brain-v2/tests/test_runtime_durability.py)
-- [tests/test_runtime_reconciliation.py](../blob/brain-v2/tests/test_runtime_reconciliation.py)
-- [tests/test_local_event_store.py](../blob/brain-v2/tests/test_local_event_store.py)
+- [tests/test_recovery_audit.py](https://github.com/RomanStepanov55/Ai_assistantALT/blob/brain-v2/tests/test_recovery_audit.py)
+- [tests/test_recovery_manager.py](https://github.com/RomanStepanov55/Ai_assistantALT/blob/brain-v2/tests/test_recovery_manager.py)
+- [tests/test_journal_commit_inspector.py](https://github.com/RomanStepanov55/Ai_assistantALT/blob/brain-v2/tests/test_journal_commit_inspector.py)
+- [tests/test_result_ingestion_compensation.py](https://github.com/RomanStepanov55/Ai_assistantALT/blob/brain-v2/tests/test_result_ingestion_compensation.py)
+- [tests/test_runtime_faults.py](https://github.com/RomanStepanov55/Ai_assistantALT/blob/brain-v2/tests/test_runtime_faults.py)
+- [tests/test_runtime_adversarial.py](https://github.com/RomanStepanov55/Ai_assistantALT/blob/brain-v2/tests/test_runtime_adversarial.py)
+- [tests/test_runtime_durability.py](https://github.com/RomanStepanov55/Ai_assistantALT/blob/brain-v2/tests/test_runtime_durability.py)
+- [tests/test_runtime_reconciliation.py](https://github.com/RomanStepanov55/Ai_assistantALT/blob/brain-v2/tests/test_runtime_reconciliation.py)
+- [tests/test_local_event_store.py](https://github.com/RomanStepanov55/Ai_assistantALT/blob/brain-v2/tests/test_local_event_store.py)
 
 The current full suite passed on the same runtime/test snapshot: [GitHub Actions run 3](https://github.com/RomanStepanov55/Ai_assistantALT/actions/runs/47071511638), `python -m pytest tests/ -x -q`, Python 3.12.16, pytest 9.2.0, **672 passed in 13.65s**. Later commits in the current branch changed docs/README only, not runtime or test code.
 

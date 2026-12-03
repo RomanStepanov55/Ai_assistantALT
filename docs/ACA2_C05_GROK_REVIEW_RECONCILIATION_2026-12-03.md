@@ -163,3 +163,13 @@ The prepare marker must store the full canonical before-snapshot payload for eac
 ### Scheduler compensation snapshot coverage refinement
 
 The proposed scheduler compensation snapshot also includes a canonical task_specs_digest over immutable TaskSpec fields (task_id, description, dependencies, required_capabilities, priority), alongside task records, assignment IDs, allocator counter and max_parallel. This prevents a snapshot from appearing equal if the scheduler's task graph/configuration differs. The referenced BudgetManager is not mutated by the current ingest_result finish/compensation path; its snapshot must remain unchanged, and any future budget mutation requires a separately owned proof. T49 now tests both boundaries.
+
+
+## 10. Fifth source pass — close the owner-lock boundary
+
+The next source-level pass re-read the exact current implementations of CognitiveStateManager, AgentScheduler, BudgetManager and ingest_agent_result(). It identified two additional C05 contract-completeness conditions:
+
+1. **C05-SRC-25 — cycle_state lock closure.** The state manager exposes five public mutators (update_state, set_step_lists, set_evidence_ids, transition, replace_budget_snapshot) and four observation surfaces (status, revision, checkpoint, snapshot). The contract previously named update_state receipts but did not enumerate all manager APIs that must share the cycle_state mutex. All nine surfaces must be routed through one lock; direct controller/state mutation is forbidden. T54 adds concurrent bypass tests.
+2. **C05-SRC-26 — BudgetManager is an independently mutable dependency.** Its consume and refund methods mutate usage outside the scheduler API; usage is a public mutable dataclass and limits can be rebound. A scheduler mutex plus before/after snapshot comparison is insufficient against a concurrent direct BudgetManager mutation or check/append race. C05 must acquire a dedicated budget mutex after scheduler, route all BudgetManager APIs through it, prevent external mutation/rebinding, and compare the same object identity plus complete limits/usage snapshot while retaining the lock through abort append. Global lock order becomes cycle_state → scheduler → budget → SQLite; no reverse acquisition is permitted. T55 adds direct/concurrent mutation and deadlock tests.
+
+These are source-confirmed API/locking facts and contract gaps, not claims that a C05 implementation exists or that a concurrency exploit was reproduced. No runtime or test source changed; no tests were run. C05 remains NOT FROZEN.

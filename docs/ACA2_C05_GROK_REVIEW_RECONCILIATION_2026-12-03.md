@@ -115,3 +115,29 @@ A final ID-set audit found that T27 was present in the contract but omitted from
 ### Final proof-classification parity check
 
 Aligned T42 prose with the closed finding map: malformed proof schema (including invalid snapshot source or typed revision transition) is RECOVERY_REFUSED; absent/unverifiable baseline or live compensation evidence (including false restoration, producer-supplied after digest, digest mismatch, unavailable live API or reconstructed snapshot) is UNRESOLVED_ABORT / REVIEW_REQUIRED. Contract §18 and test plan §5.9 now use the same split.
+
+
+## 9. Fourth Grok review — owner-specific proof, exact code oracle and server-generated expiry
+
+Grok re-reviewed `brain-v2` at `8e24cffb3c609056f6e46b9d0fe4488c9303cf97`. The report says the documentation snapshot `6fd657f23cf8defd6fe6f65f89cdef8e482a325a` is included in that HEAD, only the review packet changed afterward, the diff from `3cd6ded` outside `docs/` is empty, and tests were not run. Verdict: **ACCEPT WITH CONDITIONS**. The reviewer found three remaining contract gaps: shared 0/+2 revision semantics conflict with the actual owner APIs; finding-code classification/T28 cell mapping still had alternatives; and a client could supply a future but type-valid expiry.
+
+### 9.1 Source verification and owner-specific compensation rule
+
+A fresh read of the branch source confirms:
+- `CognitiveStateManager.snapshot()` returns `StateSnapshot(checkpoint, revision)`; each successful `update_state()` increments the runtime revision once. `CycleCheckpoint.revision` is a schema revision, not this runtime counter.
+- `AgentScheduler.snapshot()` returns the complete task status/assignment/outcome mapping and has no revision counter. `restore_from_snapshot()` is the existing validated atomic restore API. `finish()` mutates task status/outcome before `_refresh_blocked()`.
+- Neither owner exposes the common mutex assumed by the previous contract. A SQLite write lock does not serialize in-memory owner mutations.
+
+The contract now uses a closed owner-specific proof schema. Both owners have before/after content digests; only cycle_state has revision fields. The cycle_state digest excludes the separate runtime revision and includes the checkpoint content. Its only accepted transitions are: no successful forward update_state call and delta 0; or exactly one successful forward update_state plus exactly one successful rollback update_state and delta +2, with exact restored digest and typed call receipts. Scheduler has no revision field: compare the full live snapshot to the prepare baseline; if different, call `restore_from_snapshot(prepare_snapshot)`, then read `snapshot()` again and require exact digest equality. No synthetic scheduler revision is permitted.
+
+The implementation prerequisite is explicit adapter mutex coverage: every relevant read/mutation must use the same per-owner lock, acquired in fixed order cycle_state then scheduler and held from baseline capture through prepare durability, owner mutation/rollback, post-compensation snapshots and abort append. The prepare marker must be committed before owner mutation. The post-compensation snapshots and abort append are performed while both locks remain held and in the same `BEGIN IMMEDIATE` transaction. If a mutator can bypass the shared lock, compensation is unprovable and remains UNRESOLVED_ABORT. These mutexes and proof APIs are proposed implementation work; they do not exist in current runtime.
+
+### 9.2 Exact finding-code and matrix policy
+
+The §9.1 map now has a separate row for `INCOMPLETE_SCAN`; the previous combined “REVIEW_REQUIRED or INCOMPLETE_SCAN” entry is removed. Every registered code has one classification. `MISSING_NONTERMINAL_MARKER` is reserved for T05 only and cannot be emitted by the cross-protocol matrix. The normative §9.1 T28 table assigns one exact code to every outer × inner cell: incomplete matrix cells use only `OUTER_INNER_STATE_INCOMPLETE`; refusal cells use only `CROSS_PROTOCOL_STATE_MISMATCH`, except the dedicated `MALFORMED_ACCEPTED_FLAG` and `DUPLICATE_PREPARE` cases; PREPARED pairs emit `CYCLE_HAS_IN_PROGRESS_OPERATION` at cycle aggregation. T28 rejects alternative codes.
+
+### 9.3 Server-generated expiry
+
+Proposal preview now creates the immutable proposal metadata row and generates `expires_at_utc_epoch_seconds = preview_sqlite_now + SERVER_POLICY_TTL_SECONDS` from one SQLite timestamp in the proposal-store transaction. Client expiry/TTL fields are rejected as `MALFORMED_PROPOSAL_EXPIRY`; they cannot choose or extend the deadline. Confirmation independently obtains one SQLite timestamp inside its `BEGIN IMMEDIATE` transaction and uses `server_now >= expires_at` as stale. T53 tests both issuance and confirmation boundaries.
+
+The detailed plan updates T28, T42, T49, T52 and T53 and maps T49/T53 to the actual source owners/transactions. These are documentation changes only. No runtime or test code changed; no tests were run. C05 remains NOT FROZEN pending independent confirmation that the owner-lock integration is implementable across every mutation path. No owner-specific proof API or mutex is claimed to exist today.

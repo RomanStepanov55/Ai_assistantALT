@@ -1,0 +1,89 @@
+# ACA 2.0 — C05 External Adversarial Review Packet
+
+**Purpose:** provide a complete, branch-specific review package. This packet directly addresses the previous review's access failure: ACA 2.0 work is not on the repository default branch.
+
+## 1. Exact target
+
+- Public repository: https://github.com/RomanStepanov55/Ai_assistantALT
+- Default branch: `main`
+- **Review branch: `brain-v2`**
+- Review revision: `1f90939f5bc9920785b7cf80782d79357be8eb76`
+- Branch tree: https://github.com/RomanStepanov55/Ai_assistantALT/tree/brain-v2
+- Commit: https://github.com/RomanStepanov55/Ai_assistantALT/commit/1f90939f5bc9920785b7cf80782d79357be8eb76
+
+A search limited to `main` is the wrong target. Open the branch-specific links in this packet. The repository is public; no connected-account access is required.
+
+## 2. Read these documents first
+
+1. [C05 Source and Policy Audit](ACA2_C05_SOURCE_POLICY_AUDIT_2026-12-03.md) — source-confirmed findings, positive guarantees and policy decisions.
+2. [C05 Recovery Integrity Contract](ACA2_C05_RECOVERY_INTEGRITY_CONTRACT_2026-12-03.md) — proposed unified contract, state machines, validators, resolution policy and acceptance matrix.
+3. [Mission 5 Operator Reconciliation Design](ACA2_MISSION_5_OPERATOR_RECONCILIATION_DESIGN_2026-12-02.md) — original design baseline.
+4. [C00 Source Audit](ACA2_C00_SOURCE_AUDIT_WORKING_REPORT_2026-12-02.md) — prior source observations and test-baseline context.
+
+The C05 audit and contract are design-only. No C05 runtime implementation has been made.
+
+## 3. Source files — open the branch-specific versions
+
+| File | Review focus |
+|---|---|
+| [brain/recovery_manager.py](../blob/brain-v2/brain/recovery_manager.py#L1) | Legacy checkpoint reader, replay allowlist, shallow operation/result envelope tracking |
+| [brain/recovery_audit.py](../blob/brain-v2/brain/recovery_audit.py#L1) | Default RecoveryManager selection, audit composition, cycle/snapshot identity binding |
+| [brain/cycle_runtime.py](../blob/brain-v2/brain/cycle_runtime.py#L144) | Runtime protocol; inspect `_run` around lines 250–320, `ingest_result` around 630–675, `_validate_snapshot` around 816–955, `recover` around 956–1245 |
+| [brain/local_event_store.py](../blob/brain-v2/brain/local_event_store.py#L1) | Operation protocol, request hash, evidence rows/markers, legacy/runtime checkpoints, transactions and checksums |
+| [brain/journal_integrity.py](../blob/brain-v2/brain/journal_integrity.py#L1) | Operation row/journal reconciliation and result-commit retry semantics |
+| [brain/journal_commit_inspector.py](../blob/brain-v2/brain/journal_commit_inspector.py#L1) | Separate result-commit state machine and retry disagreement |
+| [brain/result_ingestion.py](../blob/brain-v2/brain/result_ingestion.py#L1) | Receipt update, scheduler finish, rollback and compensation flag |
+| [brain/task_orchestrator.py](../blob/brain-v2/brain/task_orchestrator.py#L200) | Scheduler finish mutation order |
+| [brain/runtime_reconciliation.py](../blob/brain-v2/brain/runtime_reconciliation.py#L1) | Durable checkpoint/evidence reconciliation |
+| [brain/evidence_store.py](../blob/brain-v2/brain/evidence_store.py#L1) | Evidence status-transition policy |
+| [brain/contracts.py](../blob/brain-v2/brain/contracts.py#L90) | Checkpoint and evidence contract validation |
+| [brain/result_commit_inspector.py](../blob/brain-v2/brain/result_commit_inspector.py#L1) | Receipt/scheduler status validation |
+
+## 4. Relevant tests
+
+- [tests/test_recovery_audit.py](../blob/brain-v2/tests/test_recovery_audit.py)
+- [tests/test_recovery_manager.py](../blob/brain-v2/tests/test_recovery_manager.py)
+- [tests/test_journal_commit_inspector.py](../blob/brain-v2/tests/test_journal_commit_inspector.py)
+- [tests/test_result_ingestion_compensation.py](../blob/brain-v2/tests/test_result_ingestion_compensation.py)
+- [tests/test_runtime_faults.py](../blob/brain-v2/tests/test_runtime_faults.py)
+- [tests/test_runtime_adversarial.py](../blob/brain-v2/tests/test_runtime_adversarial.py)
+- [tests/test_runtime_durability.py](../blob/brain-v2/tests/test_runtime_durability.py)
+- [tests/test_runtime_reconciliation.py](../blob/brain-v2/tests/test_runtime_reconciliation.py)
+- [tests/test_local_event_store.py](../blob/brain-v2/tests/test_local_event_store.py)
+
+The current full suite passed on the same runtime/test snapshot: [GitHub Actions run 3](https://github.com/RomanStepanov55/Ai_assistantALT/actions/runs/47071511638), `python -m pytest tests/ -x -q`, Python 3.12.16, pytest 9.2.0, **672 passed in 13.65s**. Later commits in the current branch changed docs/README only, not runtime or test code.
+
+## 5. Main questions for the independent reviewer
+
+1. Are the source findings in the C05 audit accurate and complete? Correct any mistaken interpretation with exact source evidence.
+2. Does the proposed contract bind every operation row, journal marker, result-commit envelope, evidence record and checkpoint to the same durable identity?
+3. Is the two-level operation/result-commit state machine correct, especially the case where a rejected but fully compensated result-ingestion command has an outer COMMITTED operation record and an inner compensated-abort envelope?
+4. Is `compensation_succeeded` correctly defined as all local owners restored, rather than only receipt rollback succeeding?
+5. Does any permitted retry risk rerunning a worker or external action? Retry must mean local re-ingestion of the same verified durable result only.
+6. Are there malformed data paths that still escape as exceptions or are coerced into ordinary FAILED status?
+7. Are the preview/confirm transaction, stale-proposal binding, idempotency and concurrency rules sufficient?
+8. Are any policy mappings too permissive or internally contradictory?
+9. Are there missing adversarial tests beyond the 29 cases in the current contract?
+10. Which claims are confirmed source defects, test gaps, potential risks, or not defects?
+
+## 6. Required output format
+
+For each finding:
+- severity;
+- classification: CONFIRMED SOURCE DEFECT / CONTRACT GAP / TEST GAP / POTENTIAL RISK / NOT A DEFECT;
+- exact file and line range;
+- minimal reproducible scenario or reason it cannot be reproduced;
+- expected fail-closed result;
+- whether the contract already covers it;
+- minimal correction to the contract or test matrix.
+
+Finish with one verdict: ACCEPT, ACCEPT WITH CONDITIONS, or REJECT. Do not write implementation code or modify the repository. Do not infer missing modules or invent test outcomes.
+
+## 7. Safety and scope
+
+- No external work replay, worker retry, tool execution or network call from recovery.
+- No local bookkeeping is proof of external success.
+- No arbitrary SQL or state patch.
+- No generated-code execution.
+- No main-branch changes.
+- No claim that C05 is implemented or recovery is production-safe.

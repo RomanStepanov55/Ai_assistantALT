@@ -214,3 +214,8 @@ C05-SRC-31: `CycleRuntime.__init__()` currently assigns `scheduler.budget = budg
 ## 18. Ninth source condition — runtime API re-entry under the lease
 
 C05-SRC-32: the outer owner lease is held while `CycleRuntime._run()` and `_persist_snapshot()` call state snapshot/revision, scheduler snapshot/configuration and BudgetManager.snapshot APIs. Verify the reentrant-lock/private-locked-helper requirement covers these runtime call paths, and T56 executes full CycleRuntime success and compensation paths under bounded timeouts. Isolated method tests are insufficient. No mutex implementation exists yet; do not describe this as a reproduced current deadlock.
+
+
+## 19. Tenth source condition — runtime collaborator identity
+
+C05-SRC-33: verify that `CycleRuntime.state`, `.scheduler`, `.store`, `.journal`, `.budget`, `.evidence`, `.validator`, `.agents` and `.coordinators` cannot be rebound during an active lease. A lease on one owner set is invalid if methods can be redirected to another object. Also verify the scheduler-only BudgetManager constructor path resolves to the same canonical runtime budget reference instead of leaving `CycleRuntime.budget=None`. T61 must test all reference swaps, both budget construction paths, and `_persist_snapshot()` identity. Distinguish public mutability source fact from any unexecuted race scenario.

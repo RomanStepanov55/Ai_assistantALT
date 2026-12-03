@@ -193,3 +193,8 @@ C05-SRC-29/30 were added after tracing the real `CycleRuntime.ingest_result()` c
 - Result ingestion performs several independent preflight reads. C05 must revalidate all acceptance preconditions from canonical snapshots while the same owner lease is held, before the inner prepare or any mutation. Pre-lock checks cannot authorize a result. T59 injects competing changes and requires a zero-mutation refusal.
 
 These are source-confirmed integration facts and design gaps; no runtime code was changed and no concurrency exploit was reproduced. C05 remains NOT FROZEN.
+
+
+## 14. One-time budget binding compatibility
+
+C05-SRC-31 notes that `CycleRuntime.__init__()` currently assigns `scheduler.budget = budget` when the scheduler has no budget. Therefore C05 cannot simply make the attribute read-only without preserving this supported initialization path. The contract now specifies a lock-protected `bind_budget_once()` allowed only before task registration/runtime use, followed by a read-only reference; CycleRuntime must call this method. T60 tests successful initial binding and all later rebind refusals. No runtime source changed; C05 remains NOT FROZEN.

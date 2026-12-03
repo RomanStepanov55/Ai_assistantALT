@@ -154,7 +154,7 @@ The result-commit envelope is a sub-protocol of the enclosing `ingest_result` op
 | PREPARED | result_commit_aborted with false/missing/null/string/malformed flag | UNRESOLVED_ABORT | No retry; manual review |
 | COMMITTED | any later prepare | invalid | Terminal |
 
-A compensation flag proves only that every local owner touched by result ingestion has been verified restored to its pre-operation state. The current implementation restores cycle state but does not restore or compare the scheduler after a failing finish call; it therefore cannot safely emit aggregate compensation success when scheduler state may have changed. The flag must be derived from explicit per-owner outcomes, never from matching a word in a reason string. It does not prove external work did not occur.
+A compensation flag proves only that every local owner touched by result ingestion has been verified restored to its pre-operation state. The current implementation restores cycle state but does not restore or compare the scheduler after a failing finish call. `AgentScheduler.finish()` mutates task status/outcome before refreshing blocked dependents, while the durable checkpoint reconstructs scheduler state from cycle dispatch records and stores only max_parallel in extras. A failure after scheduler mutation can therefore leave live scheduler state divergent while the checkpoint contains the rolled-back dispatch state. The flag must be derived from explicit per-owner outcomes, never from matching a word in a reason string. It does not prove external work did not occur.
 
 A retry after a validated compensated abort means only local re-ingestion of the same durable validated result request. It must never rerun the worker or any external action. The enclosing `ingest_result` operation row already stores the full result request; the result-commit envelope must be linked to that operation via `op_id` and canonical request/result digest. If the durable result cannot be recovered and verified, the case remains unresolved and no worker replay is allowed.
 
@@ -195,6 +195,7 @@ For every operation row:
 ### 8.3 Result-commit validator
 
 - One shared pure state-machine validator used by RecoveryManager adapter, CycleRuntime adapter, journal_integrity, journal_commit_inspector and RecoveryAudit.
+- Snapshot the scheduler before result finalization. After an exception, verify the scheduler is unchanged or restore it through a validated owner API; if neither can be proven, compensation is false/unresolved.
 - Require strict boolean aggregate compensation outcome, derived from verified restoration/unchanged state of every local owner; never parse human-readable reason text.
 - Bind every result-commit envelope to its enclosing `ingest_result` operation using `op_id`, request hash and result digest.
 - Enforce cross-protocol combinations: accepted result → committed inner envelope + committed outer operation; rejected fully compensated result → compensated-abort inner envelope + committed outer command outcome with `accepted=False`; unresolved partial effect → APPLIED/incomplete outer operation and unresolved inner envelope.
@@ -335,6 +336,7 @@ No wholesale rewrite, no deletion of historical records, no arbitrary repair scr
 | T27 | Process interruption after result prepare | Local result may be re-ingested only from the same verified durable request; worker is never called again; otherwise unresolved |
 | T28 | Outer operation state/result disagrees with inner result-commit envelope | CROSS_PROTOCOL_STATE_MISMATCH |
 | T29 | Compensated rejection has accepted=False and a compensated-abort inner marker | Outer operation may be COMMITTED only as a durable rejected command, never as task success |
+| T30 | Scheduler.finish mutates status then raises; state receipt rollback succeeds | Scheduler snapshot mismatch blocks compensation success and outer operation finalization |
 
 ## 15. Acceptance criteria
 

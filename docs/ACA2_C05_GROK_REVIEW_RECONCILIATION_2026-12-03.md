@@ -158,3 +158,8 @@ The contract now requires a versioned compensation_snapshot()/restore_compensati
 ### Compensation baseline persistence clarification
 
 The prepare marker must store the full canonical before-snapshot payload for each owner, not merely its digest: cycle_state checkpoint content plus runtime revision, and the complete versioned scheduler compensation snapshot. The in-memory adapter retains the same immutable snapshots for immediate rollback. The abort marker stores validator-observed canonical after-snapshot payloads and validator-computed digests. Recovery after reopen may validate the persisted bytes/digests but may not treat reconstructed owners as live observations or create/repair proof. T42/T49 require these payload bindings and reject producer-supplied after snapshots/digests.
+
+
+### Scheduler compensation snapshot coverage refinement
+
+The proposed scheduler compensation snapshot also includes a canonical task_specs_digest over immutable TaskSpec fields (task_id, description, dependencies, required_capabilities, priority), alongside task records, assignment IDs, allocator counter and max_parallel. This prevents a snapshot from appearing equal if the scheduler's task graph/configuration differs. The referenced BudgetManager is not mutated by the current ingest_result finish/compensation path; its snapshot must remain unchanged, and any future budget mutation requires a separately owned proof. T49 now tests both boundaries.

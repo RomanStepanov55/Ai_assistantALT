@@ -524,3 +524,8 @@ C05 scheduler proof completeness: compensation_snapshot includes a canonical tas
 
 
 C05 source audit now records C05-SRC-24: AgentScheduler.snapshot() omits `_counter`/`_assignment_ids`, while release() preserves the monotonic counter and restore_from_snapshot() recomputes it from remaining IDs. This can regress the allocator after releasing the highest ID. The proposed full compensation snapshot and T49 regression fixture address the proof boundary; no runtime/test implementation changed.
+
+
+### C05 fifth source pass — complete owner-lock closure (2026-12-03)
+
+The owner-lock review added C05-SRC-25/26. The proposed cycle_state mutex must cover all CognitiveStateManager public mutation/read APIs, not only update_state receipts. BudgetManager is a separately mutable dependency: direct consume/refund and public mutable usage/rebindable limits bypass a scheduler-only mutex. C05 now requires a dedicated budget lock after scheduler, encapsulated immutable/defensive usage/configuration, stable budget object identity and full snapshot equality through abort append. Global order: cycle_state → scheduler → budget → SQLite. T54/T55 cover concurrent bypass and lock-order/deadlock tests. Documentation only; no runtime/test implementation; C05 remains NOT FROZEN.

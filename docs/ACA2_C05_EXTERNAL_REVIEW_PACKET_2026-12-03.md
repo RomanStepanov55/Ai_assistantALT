@@ -7,10 +7,10 @@
 - Public repository: https://github.com/RomanStepanov55/Ai_assistantALT
 - Default branch: `main`
 - **Review branch: `brain-v2`**
-- Grok-reviewed runtime/test snapshot: `d3fb855910cfc1da80188ae08186e8c3f0504ca3`
-- Documentation reconciliation snapshot before this packet refresh: `75271779ccab21411f17288193780203b674acfc`
+- Latest Grok-reviewed runtime/test snapshot: `3cd6ded27636e02cb909cca99dc11bb37f266cec`
+- Exact documentation snapshot for this review packet: `63ddcbe57288ab7c0742af08a86811b7753b35c7` (the packet update itself follows in the next commit)
 - Branch tree: https://github.com/RomanStepanov55/Ai_assistantALT/tree/brain-v2
-- Runtime and test files are unchanged from the Grok-reviewed snapshot; subsequent commits are documentation-only. The packet itself is updated in the commit following the documentation snapshot above.
+- Runtime and test files are unchanged from the reviewed snapshot; all subsequent changes through the documentation snapshot above are documentation-only.
 
 A search limited to `main` is the wrong target. Open the branch-specific links in this packet. The repository is public; no connected-account access is required.
 
@@ -64,7 +64,7 @@ The current full suite passed on the same runtime/test snapshot: [GitHub Actions
 6. Are there malformed data paths that still escape as exceptions or are coerced into ordinary FAILED status?
 7. Are the preview/confirm transaction, stale-proposal binding, idempotency and concurrency rules sufficient?
 8. Are any policy mappings too permissive or internally contradictory?
-9. Are there missing adversarial tests beyond the 48 cases in the current contract?
+9. Are there missing adversarial tests beyond the 53 cases in the current contract?
 10. Which claims are confirmed source defects, test gaps, potential risks, or not defects?
 
 ## 6. Required output format
@@ -92,7 +92,7 @@ Finish with one verdict: ACCEPT, ACCEPT WITH CONDITIONS, or REJECT. Do not write
 
 ## 8. Latest C05 audit refinement
 
-The current C05 source audit and contract include findings C05-SRC-15–19 and a 48-case test matrix. In particular:
+The current C05 source audit and contract include findings C05-SRC-15–23 and a 53-case test matrix. In particular:
 - scheduler finish can mutate before an exception; receipt-only rollback is not aggregate compensation;
 - scheduler task state is reconstructed from dispatch records, so an unverified partial scheduler mutation can be lost from the durable checkpoint;
 - result-commit envelopes must link to the outer `ingest_result` operation via op_id/request/result digests;
@@ -114,7 +114,7 @@ The latest contract explicitly states:
 
 ## 10. C05 test implementation plan
 
-[Open the C05 adversarial test implementation plan](ACA2_C05_TEST_IMPLEMENTATION_PLAN_2026-12-03.md). It maps the contract's 48 cases to proposed pytest modules, fixtures, raw-database mutation tests, crash/multiprocess scenarios and existing test modules to extend. This plan is not implemented; the existing 672-test suite is only the baseline.
+[Open the C05 adversarial test implementation plan](ACA2_C05_TEST_IMPLEMENTATION_PLAN_2026-12-03.md). It maps the contract's 53 cases to proposed pytest modules, fixtures, raw-database mutation tests, crash/multiprocess scenarios and existing test modules to extend. This plan is not implemented; the existing 672-test suite is only the baseline.
 
 
 ## 11. Second CI confirmation
@@ -122,12 +122,21 @@ The latest contract explicitly states:
 The full suite also passed after the C05 audit/contract updates: [GitHub Actions run 38](https://github.com/RomanStepanov55/Ai_assistantALT/actions/runs/47072915415), commit `89f6827850257126df70198dc23653c424427c68`, **672 passed in 8.09s**. No runtime or test files changed after this passing run; subsequent changes were docs/packet updates.
 
 
-## 12. Independent review result and reconciliation
+## 12. Independent review results and current reconciliation
 
-Grok's branch-specific review returned **ACCEPT WITH CONDITIONS**. The report did not run pytest; the 672-pass result remains the GitHub Actions run cited above, not a local test execution by the reviewer. The reviewer separated confirmed source findings from potential risks not reproduced end-to-end.
+The first two Grok reviews returned ACCEPT WITH CONDITIONS. The latest review rechecked `brain-v2` at `3cd6ded27636e02cb909cca99dc11bb37f266cec` and returned **ACCEPT WITH CONDITIONS** again. The reviewer states that six of the previous seven conditions are substantively closed, but six new contract gaps remain. No tests were run by Grok; the 672-pass result remains the GitHub Actions run cited above, not a local test execution by the reviewer.
 
-Read the reconciliation: [C05 Grok Review Reconciliation](ACA2_C05_GROK_REVIEW_RECONCILIATION_2026-12-03.md).
+The latest six conditions and the corrections now in the contract/test plan are:
 
-The corrected contract now requires a literal proof_version=1 per-owner record with exactly cycle_state and scheduler owners, canonical before/after snapshot digests and revision checks; scopes the outer/inner matrix to kind=ingest_result; rejects APPLIED finalization unless accepted is strict True; keeps external_outcome_status UNKNOWN throughout C05; repeats the snapshot barrier for automatic finalization under BEGIN IMMEDIATE; uses one trusted server-side UTC expiry clock; gives T05 an exact oracle; fixes T08 to DUPLICATE_PREPARE; distinguishes duplicate terminal from terminal-without-prepare in T41; and expands the matrix to T01–T48. Contract §9.1 adds the normative finding-code policy map and canonical request-digest rule. The test plan maps T31–T48 to proposed test modules and source owners. The source audit records SRC-20–23 for reason-string finalization parsing, shared legacy envelope-key namespace, unknown event types under a valid hash chain, and duplicate-terminal classification. All 41 commits after Grok's reviewed runtime/test snapshot contain documentation-only changes; compare confirms no runtime or test files changed. The cited baseline GitHub Actions run 38 is completed with conclusion success on commit `89f6827850257126df70198dc23653c424427c68`. C05 remains design-only and is not frozen. No runtime or C05 test code has changed.
+1. **Compensation proof self-certification:** prepare-time live owner snapshots and validator-computed digests are durably fixed in `result_commit_prepared` before mutation. The abort marker cannot introduce its own baseline or after digest. The validator obtains the post-compensation live owner snapshots under owner locks and the same `BEGIN IMMEDIATE` transaction, computes the digest itself, and validates the exact owner revision transition. Reopen/reconstructed state cannot create proof.
+2. **External outcome escape:** `ATTACH_EVIDENCE` has no exception. `external_outcome_status` remains UNKNOWN for every C05 inspection/response; an independent verifier is outside C05.
+3. **Cycle aggregate:** any IN_PROGRESS operation, review/refusal finding, unresolved abort, finalization candidate, incomplete scan or partial finalization blocks cycle-level CLEAN.
+4. **Kind-aware finalization:** strict `accepted is True` is required only for `ingest_result`; non-ingest operations require `accepted` to be absent, and absence is normal.
+5. **Finding-code consistency:** `STOP_AND_REVIEW` is removed. Unknown codes default only to `RECOVERY_REFUSED`; `CROSS_PROTOCOL_STATE_MISMATCH` is refusal-only and incomplete cross-protocol states use separate review-only codes.
+6. **Expiry source/type:** one SQLite UTC epoch-seconds timestamp is read inside each `BEGIN IMMEDIATE` confirmation transaction; `expires_at_utc_epoch_seconds` is a strict non-bool integer; equality is stale.
 
-The current review target is this exact branch HEAD. The second Grok follow-up remains ACCEPT WITH CONDITIONS; the seven conditions have been addressed in the proposed contract/test plan, but no implementation or tests have been run. Please re-review the updated contract and test plan, especially §7.2, §8.3, §9.1, §10, §16 and T42–T48. If any later commit is pushed, reviewers must refresh the branch HEAD and compare the relevant runtime/test files before issuing a final verdict.
+The test plan now covers T01–T53. T49 tests compensation proof against self-certification; T50 tests cycle aggregation and partial finalization; T51 tests non-ingest finalization; T52 tests the closed finding-code registry; T53 tests the strict SQLite expiry representation. T45 continues to assert that attaching receipts/acknowledgements never raises the C05 external-outcome status.
+
+Read the full [C05 Grok Review Reconciliation](ACA2_C05_GROK_REVIEW_RECONCILIATION_2026-12-03.md), [Recovery Integrity Contract](ACA2_C05_RECOVERY_INTEGRITY_CONTRACT_2026-12-03.md), and [Adversarial Test Implementation Plan](ACA2_C05_TEST_IMPLEMENTATION_PLAN_2026-12-03.md).
+
+**Current status:** C05 remains design-only and is not frozen. No C05 runtime or test implementation has changed, and no tests have been run for this revision. The current review target is the exact documentation snapshot `63ddcbe57288ab7c0742af08a86811b7753b35c7`; packet metadata is committed immediately after that snapshot. Reviewers should inspect the branch-specific documents and report whether each of the six conditions is fully closed, identify any remaining contradiction or implementation impossibility, and give one final verdict. `main` remains untouched.

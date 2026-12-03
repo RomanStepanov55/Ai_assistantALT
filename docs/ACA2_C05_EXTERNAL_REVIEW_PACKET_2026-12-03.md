@@ -8,7 +8,7 @@
 - Default branch: `main`
 - **Review branch: `brain-v2`**
 - Latest Grok-reviewed runtime/test snapshot: `3cd6ded27636e02cb909cca99dc11bb37f266cec`
-- Exact documentation snapshot for this review packet: `63ddcbe57288ab7c0742af08a86811b7753b35c7` (the packet update itself follows in the next commit)
+- Exact documentation snapshot for this review packet: `68eb1a3a79ce447aca58380234caac537feeb8b7` (the packet update itself follows in the next commit)
 - Branch tree: https://github.com/RomanStepanov55/Ai_assistantALT/tree/brain-v2
 - Runtime and test files are unchanged from the reviewed snapshot; all subsequent changes through the documentation snapshot above are documentation-only.
 
@@ -135,7 +135,7 @@ The latest six conditions and the corrections now in the contract/test plan are:
 5. **Finding-code consistency:** `STOP_AND_REVIEW` is removed. Unknown codes default only to `RECOVERY_REFUSED`; `CROSS_PROTOCOL_STATE_MISMATCH` is refusal-only and incomplete cross-protocol states use separate review-only codes.
 6. **Expiry source/type:** one SQLite UTC epoch-seconds timestamp is read inside each `BEGIN IMMEDIATE` confirmation transaction; `expires_at_utc_epoch_seconds` is a strict non-bool integer; equality is stale.
 
-The test plan now covers T01–T53. T49 tests compensation proof against self-certification; T50 tests cycle aggregation and partial finalization; T51 tests non-ingest finalization; T52 tests the closed finding-code registry; T53 tests the strict SQLite expiry representation. T45 continues to assert that attaching receipts/acknowledgements never raises the C05 external-outcome status.
+The test plan now covers T01–T53. T49 tests compensation proof against self-certification; T50 tests cycle aggregation and partial finalization; T51 tests non-ingest finalization; T52 tests the closed finding-code registry; T53 tests the strict SQLite expiry representation. T45 continues to assert that attaching receipts/acknowledgements never raises the C05 external-outcome status. T28 now checks the exact per-cell finding code: terminal contradictions are refusal-only `CROSS_PROTOCOL_STATE_MISMATCH`; incomplete but non-contradictory pairs use review-only `OUTER_INNER_STATE_INCOMPLETE` or `MISSING_NONTERMINAL_MARKER`.
 
 Read the full [C05 Grok Review Reconciliation](ACA2_C05_GROK_REVIEW_RECONCILIATION_2026-12-03.md), [Recovery Integrity Contract](ACA2_C05_RECOVERY_INTEGRITY_CONTRACT_2026-12-03.md), and [Adversarial Test Implementation Plan](ACA2_C05_TEST_IMPLEMENTATION_PLAN_2026-12-03.md).
 

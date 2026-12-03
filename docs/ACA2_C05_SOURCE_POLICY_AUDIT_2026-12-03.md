@@ -298,3 +298,14 @@ No runtime or test code was changed. No concurrency exploit was reproduced.
 The current AgentScheduler call graph contains nested calls that will become re-entrant if each public method independently acquires the proposed scheduler mutex: ready_tasks() calls dependency_ready(), which calls _refresh_blocked(); assign(), finish(), cancel(), dependency_ready() and status() also call _refresh_blocked(). The current BudgetManager.consume() calls check(), so independently locking both methods nests the budget mutex. A plain non-reentrant Lock wrapped around each method can deadlock on these existing paths even in a single thread.
 
 **Required policy:** implement either reentrant owner mutexes or a public-lock/private-locked-helper design that guarantees exactly one acquisition per operation. Preserve the global cross-owner order cycle_state → scheduler → budget → SQLite. Add a bounded-timeout test that exercises ready_tasks(), dependency_ready(), assign(), finish(), cancel(), status() and BudgetManager.consume() with locking enabled; any deadlock fails the C05 gate. This is a design hazard, not a current runtime defect.
+
+
+### C05-SRC-28 — Scheduler configuration attributes remain directly rebindable
+
+**Classification:** confirmed source-level encapsulation gap in the current scheduler API; no concurrent exploit was run.
+
+`AgentScheduler.__init__()` assigns `max_parallel` and `budget` as public instance attributes. The current methods read these attributes directly (`assign()` checks `max_parallel` and uses `budget`; snapshot restoration validates against `max_parallel`). Unlike TaskSpec and BudgetLimits, these scheduler configuration values are not frozen or exposed through read-only properties. A caller can rebind `scheduler.max_parallel` or replace `scheduler.budget` without acquiring the proposed scheduler mutex. This can invalidate the scheduler slot-configuration guard or swap the BudgetManager object after its identity/snapshot has been captured.
+
+**Required policy:** make `max_parallel` and the BudgetManager binding immutable after construction (private backing fields plus read-only properties), or expose explicit reconfiguration APIs that acquire the scheduler lock and are forbidden while a C05 ingestion/compensation lease is held. C05 itself should not reconfigure either value. T57 must attempt direct assignment/rebinding while the proof lock is held and assert it is rejected or serialized through an authorized locked API; a budget-reference swap must make compensation UNRESOLVED_ABORT. Also assert `task_specs_digest` cannot change without the scheduler lock (TaskSpec itself is already frozen with tuple fields).
+
+No runtime or test code was changed. This is a source/contract boundary gap, not a reproduced race.

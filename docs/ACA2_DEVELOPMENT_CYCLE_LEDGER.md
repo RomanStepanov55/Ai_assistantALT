@@ -587,3 +587,14 @@ Workflow run 3 is pending at `5d4c68ab6e40c1c60f0a437ac1f1297fcb115f09`; no test
 C00 audit baseline completed: static scan of 157 Python files (84 source + 73 tests), recovery/persistence source review, and successful full CI test run. GitHub Actions run 3: `python -m pytest tests/ -x -q` → **672 passed in 13.65s** (Python 3.12.16).
 
 Known recovery/persistence findings remain open for C05; C00 closure means the baseline and source inventory are established, not that those defects are fixed. Runtime code unchanged; one test collection fix committed.
+
+
+### 2026-12-03 — C05 source/policy audit and contract drafted
+
+With C00 closed (672 pytest tests passing in CI), performed C05 source/policy audit and added:
+- `docs/ACA2_C05_SOURCE_POLICY_AUDIT_2026-12-03.md`
+- `docs/ACA2_C05_RECOVERY_INTEGRITY_CONTRACT_2026-12-03.md`
+
+The contract separates read-only inspection from preview/confirm mutation, defines operation/result-commit/evidence state machines, binds row/journal/checkpoint identities, prohibits external replay and inference of external truth, and supplies a 24-case adversarial acceptance matrix.
+
+Design only; no C05 runtime code changed. Next: independent review of branch-specific sources and contract, reconcile, then freeze policy before implementation.

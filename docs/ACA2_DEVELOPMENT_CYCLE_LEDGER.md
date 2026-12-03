@@ -752,3 +752,8 @@ Source review confirmed AgentScheduler.max_parallel and budget are public, direc
 ### 2026-12-03 — C05-SRC-29/30 outer lock lease and TOCTOU
 
 Tracing `CycleRuntime.ingest_result()` → `_run()` → `ingest_agent_result()` revealed that outer `operation_prepared` is written before the mutation callback. Locking only inside result ingestion is too late; the owner lease must start before `_run()` and remain through inner markers, outer checkpoint persistence and outer terminal marker. The preconditions read by result ingestion must be revalidated from the exact locked snapshots before mutation. C05 contract and T58/T59 now specify this. No runtime/test source changed; no concurrency exploit run; C05 remains NOT FROZEN.
+
+
+### 2026-12-03 — C05-SRC-31 one-time budget binding
+
+Source review found CycleRuntime.__init__ directly assigns scheduler.budget when injecting a runtime-level BudgetManager. The immutable-reference contract must preserve this supported initialization path. C05 now specifies bind_budget_once() before task registration/runtime use, then a read-only property; T60 covers success and forbidden rebinds. No runtime/test source changed; C05 remains NOT FROZEN.

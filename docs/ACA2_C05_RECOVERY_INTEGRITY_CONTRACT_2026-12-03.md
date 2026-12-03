@@ -344,7 +344,7 @@ No wholesale rewrite, no deletion of historical records, no arbitrary repair scr
 | T05 | Missing/duplicate/orphan operation marker | Recovery refused or review required |
 | T06 | Result abort with a versioned per-owner compensation proof then retry | Accepted only under retry policy and fresh owner validation; historical standalone boolean true is unresolved |
 | T07 | Result abort false/missing/null/string/malformed then retry | UNRESOLVED_ABORT; retry rejected |
-| T08 | Result commit then a new prepare for the same task/envelope identity | DUPLICATE_PREPARE (or one explicitly chosen canonical terminal-retry code); retry rejected. DUPLICATE_TERMINAL is reserved for a duplicate terminal marker, not a prepare after terminal. |
+| T08 | Result commit then a new prepare for the same task/envelope identity | DUPLICATE_PREPARE; retry rejected. DUPLICATE_TERMINAL is reserved for a duplicate terminal marker, not a prepare after terminal. |
 | T09 | Same sequence tested through every inspector/adapter | Identical canonical finding set |
 | T10 | Evidence row payload+checksum changed, journal unchanged | EVIDENCE_JOURNAL_ROW_MISMATCH |
 | T11 | Evidence update missing/duplicate/reordered/forked | EVIDENCE_HISTORY_INVALID |

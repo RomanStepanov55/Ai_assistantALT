@@ -356,3 +356,16 @@ The terminal and Pult launch paths have now both been traced. `alontito.py` star
 - RecoveryManager replays only the explicit local-state allowlist (state_patch, steps_updated, evidence_ids_updated, budget_snapshot_updated, lifecycle_transition). Operation/evidence markers are metadata; unknown event types raise ReplayError.
 - Existing tests include rejection of execute_external and reconciliation requirement for an EXECUTING checkpoint. No agent/tool/network/external-effect invocation appears in the inspected recovery implementation.
 - This is source-level confirmation, not a repository-wide callsite closure or a test run by ChatGPT.
+
+
+### C00 continuation — recovery audit extension (2026-12-03)
+
+The current source pass adds confirmed findings 3N–3R in the C00 source audit report:
+
+- RecoveryManager and the two result-commit inspectors do not share abort/compensation semantics; only one inspector allows retry after abort, and none validates strict `compensation_succeeded is True`.
+- Operation-journal verification does not recompute the operation request hash or compare marker kind/hash payloads with the operation row.
+- RecoveryAudit defaults to legacy RecoveryManager and omits operation-table and evidence-journal verification.
+- Evidence writes are transactionally paired with journal markers, but evidence reads validate only row-local checksum and identity, not the full marker checksum chain.
+- Multiple safe APPLIED finalization candidates can produce duplicate `decide` protocol steps.
+
+C00 stays PARTIAL: full repository-wide caller inventory and a reproducible test run are outstanding. No runtime code/tests changed.

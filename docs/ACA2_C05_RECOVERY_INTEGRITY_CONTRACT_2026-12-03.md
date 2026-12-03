@@ -425,6 +425,7 @@ These cases extend T01–T30; they do not replace them.
 | T38 | Same idempotency key is presented in a different cycle | No cross-cycle result reuse; reject as unknown/stale/conflict without reading or mutating the other cycle's decision |
 | T39 | Outer ABORTED while inner result marker is absent/PREPARED because abort-marker append failed | REVIEW_REQUIRED; retain the dangling inner state; never infer compensation or replay worker |
 | T40 | Reopen database after scheduler mutation-then-raise and state rollback; reconstruct scheduler from checkpoint | Reconstructed scheduler does not prove compensation; durable owner proof absent means UNRESOLVED_ABORT |
+| T41 | Duplicate result-commit terminal marker after a valid prepare+terminal sequence | DUPLICATE_TERMINAL; terminal without any prepare remains TERMINAL_WITHOUT_PREPARE; all inspectors agree |
 
 Historical records with legacy boolean compensation flags are untrusted regardless of their truth value. Migration must preserve them as historical observations, not synthesize per-owner proof. A successful current implementation must never infer an owner restoration from a post-restart scheduler reconstruction because that reconstruction may have discarded the divergent live state.
 

@@ -519,3 +519,23 @@ The current `CycleRuntime.recover()` appends a `decide/FINALIZED` step inside th
 The source pass now covers the operation/evidence/checkpoint write boundaries, both checkpoint readers, both recovery implementations, the integrated RecoveryAudit, operation-journal verification, result-commit inspectors, evidence loading, and the relevant test fixtures. Confirmed positives: SQLite transaction pairing for operation/evidence/checkpoint writes; WAL with `synchronous=FULL`; explicit refusal of unknown replay event types; legacy recovery's explicit local-state replay allowlist; current runtime recovery does not invoke workers or external tools.
 
 C00 remains **PARTIAL** rather than closed: repository-wide callsite inventory and a reproducible test run are still not established in this session. No runtime source or tests changed in this audit pass. All newly listed defects are source-level findings, not reproduced runtime exploits.
+
+
+## 3T. Repository-wide Python caller inventory completed
+
+The `brain-v2` Git tree contains 157 Python files: 84 non-test source files and 73 files under `tests/`. All 84 non-test source files and all 73 test Python files were fetched and scanned for the recovery/checkpoint/evidence symbols used in this audit (`RecoveryManager`, `CycleRuntime`, `load_checkpoint`, `load_runtime_checkpoint`, `verify_operation_journal`, `load_evidence`, `save_evidence`, `save_runtime_checkpoint`, `audit_recovery_path`, and `.recover(`).
+
+Production-source matches are confined to:
+- `brain/cycle_runtime.py`: runtime writer, runtime checkpoint reader, operation verifier call, durable evidence reader, and `CycleRuntime.recover()`.
+- `brain/journal_integrity.py`: `verify_operation_journal()`.
+- `brain/local_event_store.py`: legacy/runtime checkpoint, operation, and evidence persistence APIs.
+- `brain/recovery_audit.py`: default construction/call of legacy `RecoveryManager` and result-commit audit.
+- `brain/recovery_manager.py`: legacy checkpoint reader/replay.
+- `brain/recovery_protocol.py`: protocol documentation reference to `CycleRuntime.recover()`.
+- `brain/runtime_reconciliation.py`: checkpoint/evidence reads used by the runtime reconciliation helper.
+
+No other production Python file contains these direct call patterns. The live Terminal/Pult entrypoint paths were separately inspected in C00 and do not instantiate either recovery service. The test-side references are confined to the runtime harness/child processes and the recovery, journal, checkpoint, durability, and reconciliation test modules identified in the external review packet.
+
+This closes the **Python source/test caller inventory** for the searched symbols. It does not prove absence of dynamic imports/reflection, non-Python integrations, or call patterns outside the searched symbol set. The repository tree contains no root `main.py`; the earlier fetch attempt for that path returned 404.
+
+**C00 disposition:** source inventory and recovery/persistence source pass are complete. C00 remains **PARTIAL / TEST BASELINE BLOCKED** because ChatGPT has not executed the prescribed suite in a reproducible checkout, and the repository does not currently declare a dedicated test dependency manifest. No runtime source or tests changed.

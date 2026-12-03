@@ -712,3 +712,8 @@ Also closed the remaining finding-code ambiguity with a normative one-code-per-c
 ### 2026-12-03 — C05 owner/database lock-order invariant
 
 Clarified global lock order for the proposed compensation protocol: acquire owner mutexes first (cycle_state then scheduler), then SQLite transaction; no code path may hold SQLite while waiting for an owner mutex. This prevents a lock-order inversion in the design. Mutexes are not present in current runtime; all relevant owner mutators must be routed through them before compensation can be proven.
+
+
+### 2026-12-03 — scheduler compensation snapshot completeness
+
+Source review found AgentScheduler.snapshot() omits _counter and _assignment_ids; release() removes an ID but keeps the counter monotonic, whereas restore_from_snapshot() recomputes the counter from remaining suffixes. Restoring after releasing the highest ID can therefore reissue that ID. C05 now requires versioned compensation_snapshot()/restore_compensation_snapshot() covering tasks, assignment IDs, counter and max_parallel, with a fresh digest check. T49 includes a released-highest-ID fixture. Lock coverage includes dependency_ready/status due to _refresh_blocked() mutations. Source-level finding only; no runtime/test code changed and no test reproduction run.

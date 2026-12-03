@@ -194,3 +194,8 @@ Do not modify code or the repository. Distinguish source facts, contract gaps, t
 
 
 The latest nested-lock review condition is C05-SRC-27. The current scheduler call graph nests ready_tasks → dependency_ready → _refresh_blocked and assign/finish/cancel/status → _refresh_blocked; BudgetManager.consume → check. A plain non-reentrant lock around each public method would self-deadlock. Confirm the contract's RLock-or-private-locked-helper requirement and T56's bounded-timeout coverage. Distinguish this potential implementation deadlock from a current runtime defect; no mutex implementation or deadlock reproduction exists.
+
+
+## 15. Sixth source condition — immutable scheduler configuration
+
+C05-SRC-28 identifies `AgentScheduler.max_parallel` and `.budget` as public, directly rebindable attributes in the current source. Verify the contract and T57 require these to be read-only/immutable for C05, or only changeable through scheduler-lock-aware APIs unavailable during a compensation lease. Confirm a direct budget-object swap cannot race the identity/snapshot proof, `max_parallel` cannot change under the slot guard, and task_specs_digest remains fixed under the scheduler lock. Review exact source `brain/task_orchestrator.py` lines 73–84 and relevant uses in `assign()`/snapshot restoration. No implementation exists; distinguish the source fact from a reproduced race.

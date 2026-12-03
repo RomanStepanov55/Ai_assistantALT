@@ -1,0 +1,125 @@
+# ACA 2.0 — Recovery Source Packet for Independent Review
+
+**Purpose:** supply the actual branch-specific source and existing design baseline for an external adversarial review. This is a source packet, not an assertion that C00 is closed or that recovery is safe.
+
+## 0. Exact repository target
+
+- Repository: https://github.com/RomanStepanov55/Ai_assistantALT
+- Target branch: `brain-v2`
+- Target commit when this packet was assembled: `01aa2b4a33388bf3fc0d08517051027c46127d79`
+- Branch-specific tree: https://github.com/RomanStepanov55/Ai_assistantALT/tree/brain-v2
+- Important: repository default branch is `main`; ACA 2.0 recovery sources under review are on `brain-v2`. A search limited to the default branch will not find the relevant ACA 2.0 files. Open the branch-specific links below.
+- The source paths below were fetched from `brain-v2`; no source/runtime files were changed in the audit pass.
+
+## 1. Required reading order
+
+1. [Mission 5 operator reconciliation design](ACA2_MISSION_5_OPERATOR_RECONCILIATION_DESIGN_2026-12-02.md) — current design baseline, not implementation.
+2. [C00 source audit working report](ACA2_C00_SOURCE_AUDIT_WORKING_REPORT_2026-12-02.md) — confirmed observations, limitations and open findings.
+3. [Master development roadmap](ACA2_MASTER_DEVELOPMENT_ROADMAP_2026-12-02.md) — cycle ordering and hard constraints.
+4. Actual source files listed below. Treat source as authoritative over prose if they differ.
+
+## 2. Source map
+
+| Area | Source on `brain-v2` | What to inspect |
+|---|---|---|
+| Legacy recovery reader | [brain/recovery_manager.py](../blob/brain-v2/brain/recovery_manager.py#L1) | Replay allowlist, envelope handling, open-operation accounting, compensation handling |
+| Integrated audit composition | [brain/recovery_audit.py](../blob/brain-v2/brain/recovery_audit.py#L1) | Default recovery reader and composed integrity layers |
+| Current recovery authority candidate | [brain/cycle_runtime.py](../blob/brain-v2/brain/cycle_runtime.py#L956) | Runtime checkpoint read, operation verification, classification, evidence validation, finalization and protocol steps |
+| Durable store | [brain/local_event_store.py](../blob/brain-v2/brain/local_event_store.py#L1) | Event chain, legacy/runtime checkpoints, operation rows, request hash, evidence rows, transactions |
+| Operation/journal verifier | [brain/journal_integrity.py](../blob/brain/journal_integrity.py#L1) | Operation marker reconciliation and result-commit envelope semantics |
+| Second result-commit inspector | [brain/journal_commit_inspector.py](../blob/brain/journal_commit_inspector.py#L1) | Pending/terminal/retry semantics |
+| Result ingestion boundary | [brain/result_ingestion.py](../blob/brain/result_ingestion.py#L1) | Receipt write, scheduler update, compensation and marker payload |
+| Evidence policy/store | [brain/evidence_store.py](../blob/brain/evidence_store.py#L1) | Evidence identity and allowed status transitions |
+| Runtime evidence reconciliation | [brain/runtime_reconciliation.py](../blob/brain/runtime_reconciliation.py#L1) | Checkpoint-vs-row evidence view, evidence findings, state/scheduler reconciliation |
+| Recovery protocol vocabulary | [brain/recovery_protocol.py](../blob/brain/recovery_protocol.py#L1) | Ordered step names and classification |
+| Result receipt/scheduler inspection | [brain/result_commit_inspector.py](../blob/brain/result_commit_inspector.py#L1) | Receipt status classification and owner alignment |
+
+## 3. Test map
+
+| Test file | What it currently demonstrates | Important limitation |
+|---|---|---|
+| [tests/test_recovery_audit.py](../blob/brain-v2/tests/test_recovery_audit.py) | Read-only audit composition, blocker behavior, unchanged input snapshots | Uses FakeStore/FakeManager; no operation table or evidence journal integrity |
+| [tests/test_recovery_manager.py](../blob/brain-v2/tests/test_recovery_manager.py) | Legacy replay allowlist, unknown-event refusal, interrupted-state handling | Does not test false/missing/malformed compensation flags |
+| [tests/test_journal_commit_inspector.py](../blob/brain-v2/tests/test_journal_commit_inspector.py) | Pending, committed terminal, terminal without prepare | No abort/retry parity test |
+| [tests/test_result_ingestion_compensation.py](../blob/brain-v2/tests/test_result_ingestion_compensation.py) | Receipt rollback success and explicit rollback failure at ingestion boundary | These tests call ingestion without a journal bridge; they do not prove downstream interpretation of the compensation marker |
+| [tests/test_runtime_faults.py](../blob/brain-v2/tests/test_runtime_faults.py) | Several transaction boundary failures, result envelope closure, no external replay in recovery | Not a substitute for row/journal tampering or cross-inspector parity |
+| [tests/test_runtime_adversarial.py](../blob/brain-v2/tests/test_runtime_adversarial.py) | Adversarial runtime and operation/evidence scenarios, including retry-after-abort through the operation verifier | Verify parity with the separate result-commit inspector and legacy reader |
+| [tests/test_local_event_store.py](../blob/brain-v2/tests/test_local_event_store.py) | Event-chain/checkpoint storage and validation | Two test methods are nested under a module-level `if __name__ == "__main__"` guard and are not defined during pytest import, as documented in C00 |
+
+## 4. Source-confirmed observations requiring adversarial review
+
+These are source-level findings, not claims that a live exploit was executed.
+
+### 4.1 Recovery readers are split
+
+- `RecoveryManager.recover()` loads the legacy `checkpoints` table and replays a local-state allowlist.
+- `CycleRuntime.recover()` loads `runtime_checkpoints`, calls `verify_operation_journal()`, validates durable evidence and reconstructs runtime owners.
+- `recovery_audit.audit_recovery_path()` defaults to `RecoveryManager()`, then runs `inspect_journal_result_commits()` and cycle/scheduler snapshot checks. It does not compose `verify_operation_journal()` or a journal-to-evidence-row verifier.
+- Existing production entrypoint audit found the live Terminal and Pult request paths use legacy `Agent.answer()` / `CognitiveCore`; the inspected live app paths do not instantiate either recovery service. Recovery integration is therefore not equivalent to a live application recovery hook.
+
+### 4.2 Result-commit abort semantics disagree
+
+- `RecoveryManager` closes an open result-commit attempt on any `result_commit_aborted`, without checking `compensation_succeeded`.
+- `journal_integrity._envelope_issues()` also closes any abort and allows another prepare after abort.
+- `journal_commit_inspector.inspect_journal_result_commits()` treats every terminal marker, including abort, as permanently terminal and rejects a later prepare.
+- Neither inspector requires the compensation flag to be the strict boolean `True`.
+- `result_ingestion.py` emits the flag using a string-membership expression based on the human-readable reason. The intended current values map to true/false, but the machine fact is coupled to wording.
+
+Required parity contract: only strict `compensation_succeeded is True` can close an aborted attempt as compensated and permit a retry under policy. False, missing, null, string, or malformed values stay unresolved. A committed result remains terminal.
+
+### 4.3 Operation row is not fully bound to journal payload
+
+`verify_operation_journal()` checks marker presence/count and recorded sequence positions. It does not recompute `request_hash(kind, request)`, compare the prepare marker's `kind/request_hash` with the row, or compare later marker kinds with the row. The event chain authenticates event content but does not bind independently mutable operation-row columns to that content.
+
+### 4.4 Evidence row is not fully bound to journal history
+
+Evidence writes pair row updates and `evidence_recorded/evidence_updated` markers in one SQLite transaction. `load_evidence()` validates strict JSON, identity and the checksum stored beside the row. It does not replay the marker chain and compare initial/final checksum and status with the row.
+
+### 4.5 Checkpoint readers do not cross-validate
+
+The current runtime writer atomically writes evidence rows/markers, the legacy checkpoint and runtime checkpoint in one SQLite transaction by default. However, the two readers independently load different checkpoint tables and do not compare payload/anchor parity when both exist. This is a migration/dual-authority concern, not evidence that the current normal writer routinely creates partial rows.
+
+### 4.6 Runtime recovery has a protocol-step cardinality issue
+
+The protocol declares `decide` exactly once. `CycleRuntime.recover()` emits a `decide/FINALIZED` step inside the finalization-candidate loop, so two or more candidates can yield duplicate `decide` steps. Existing tests cover one candidate, not multiple candidates.
+
+## 5. Confirmed positive properties (do not overstate them)
+
+- Operation marker and operation-row transitions are paired transactionally.
+- Evidence markers and evidence rows are paired transactionally.
+- Runtime checkpoint, legacy checkpoint, and evidence writes are paired transactionally by the current default writer.
+- SQLite is configured for WAL and `synchronous=FULL`; the source explicitly does not claim hardware/power-loss guarantees.
+- Legacy recovery replays only its explicit local-state allowlist. Unknown event types fail closed; the inspected reader does not invoke workers, tools, network actions, or external effects.
+- Current runtime recovery does not replay external work. It may finalize an already-APPLIED operation as bookkeeping when its checks pass; this is not evidence that an external action occurred.
+- A result receipt and scheduler terminal status represent execution bookkeeping, not truth of the claims inside the result.
+
+## 6. Required review questions
+
+1. Does one canonical validator cover operation rows, operation markers, result-commit envelopes, evidence journal history, checkpoint identity/anchor, and cross-owner state?
+2. Can any reader return a clean/ready candidate while a false/missing/malformed compensation outcome is present?
+3. Are abort/retry rules identical across every inspector and recovery entry point?
+4. Can a modified operation request/kind/result be accepted when journal markers remain unchanged?
+5. Can a modified evidence payload plus matching row checksum be accepted when the journal remains unchanged?
+6. Can legacy and runtime checkpoint readers produce different candidates from the same database?
+7. Can malformed serialized values escape as exceptions rather than typed fail-closed findings?
+8. Can more than one finalization candidate violate the one-step protocol contract?
+9. Does any recovery path execute or retry external work, or infer external success from bookkeeping?
+10. Which claims are actually proven by existing tests, and which remain untested?
+
+## 7. Required reviewer output
+
+For each finding, label it one of:
+- **CONFIRMED SOURCE DEFECT** — cite file and exact lines.
+- **TEST GAP** — source behavior may be valid, but no test proves the invariant.
+- **POTENTIAL RISK** — plausible but not established from the inspected code.
+- **NOT A DEFECT** — explain why, with source evidence.
+
+Do not claim a runtime exploit unless an executable reproduction was actually performed. Do not treat missing access to the default branch as proof that branch-specific source is absent. Do not invent APIs, classes, test outcomes, or dependencies.
+
+## 8. Execution and status boundary
+
+- No runtime implementation was changed while assembling this packet.
+- No tests were run by ChatGPT in this audit pass.
+- C00 remains PARTIAL until repository-wide caller inventory and reproducible test execution are established.
+- The Mission 5 document is a design baseline; the source packet does not turn it into implemented behavior.
+- Do not approve recovery safety based on this packet alone.

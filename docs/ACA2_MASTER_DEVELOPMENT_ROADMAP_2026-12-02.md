@@ -379,3 +379,10 @@ C00 stays PARTIAL: full repository-wide caller inventory and a reproducible test
 - Static inventory is complete for the searched Python symbols. Dynamic imports/reflection, non-Python callers and test execution are outside this conclusion.
 - C00 remains PARTIAL / TEST BASELINE BLOCKED: no reproducible test run by ChatGPT; no dedicated dev/test dependency manifest.
 - External review source packet: `docs/ACA2_C00_RECOVERY_SOURCE_PACKET_FOR_EXTERNAL_REVIEW_2026-12-03.md`.
+
+
+### C00 test baseline setup (2026-12-03)
+
+The missing test dependency/CI path has been addressed on `brain-v2`: added `requirements-dev.txt` (includes app requirements and pytest), a branch-scoped GitHub Actions workflow for `python -m pytest tests/ -x -q`, corrected README's stale synthesis/test instructions, and restored pytest collection of two event-cursor tests previously nested under the script guard.
+
+Workflow run 3 is pending at commit `5d4c68ab6e40c1c60f0a437ac1f1297fcb115f09`. Do not mark the test baseline green until the completed run and exact test summary are read back.

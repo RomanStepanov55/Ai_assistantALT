@@ -440,7 +440,7 @@ Add tests proving same-op-id replay returns the cached outcome, a new op_id can 
 
 ## 18. Additional adversarial edge cases from independent review
 
-These cases extend T01–T30; they do not replace them. The current matrix contains T01–T48.
+These cases extend T01–T30; they do not replace them. The current matrix contains T01–T53.
 
 | ID | Scenario | Required outcome |
 |---|---|---|
@@ -462,6 +462,11 @@ These cases extend T01–T30; they do not replace them. The current matrix conta
 | T46 | Automatic finalization races after inspection with generation/revision/journal-head change | `STALE_FINALIZATION_CANDIDATE`; zero writes |
 | T47 | Proposal confirmation uses client clock ahead/behind or exactly at expiry | Trusted server clock decides; `server_now >= expires_at` is STALE_PROPOSAL |
 | T48 | Compute request digest in two validators | Both call the same canonical `_canonical` serialization and `LocalEventStore.request_hash`; no independent digest algorithm |
+| T49 | Attempt to self-certify compensation in the abort marker or use a reconstructed snapshot | Prepare-time validator-captured owner baseline is mandatory; abort validator computes the live post-compensation digest under owner locks and the same write transaction; only exact digest equality and typed revision transition can establish COMPENSATED_ABORT |
+| T50 | Cycle has otherwise clean records but one operation is PREPARED × absent/PREPARED, or a batch finalization partially succeeds | Emit CYCLE_HAS_IN_PROGRESS_OPERATION or PARTIAL_FINALIZATION; cycle-level CLEAN is forbidden |
+| T51 | Automatic finalization for non-ingest APPLIED operation has no accepted field; compare with ingest_result | Non-ingest absent accepted field is valid; presence is UNEXPECTED_ACCEPTED_FIELD; ingest_result requires strict accepted=True |
+| T52 | Unknown or contradictory finding-code policy entry | Closed registry: each code has one classification; unknown code defaults only to RECOVERY_REFUSED; cross-protocol refusal/review codes remain disjoint |
+| T53 | Expiry uses malformed timestamp or alternate/client clock | Strict non-bool integer UTC epoch seconds; one SQLite timestamp read inside BEGIN IMMEDIATE; equality is stale and no second clock is consulted |
 
 Historical records with legacy boolean compensation flags are untrusted regardless of their truth value. Migration must preserve them as historical observations, not synthesize per-owner proof. A successful current implementation must never infer an owner restoration from a post-restart scheduler reconstruction because that reconstruction may have discarded the divergent live state.
 

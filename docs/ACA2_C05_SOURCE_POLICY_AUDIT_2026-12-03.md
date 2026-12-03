@@ -181,7 +181,7 @@ No runtime code changes in this audit. Before implementation:
 - [Mission 5 design baseline](ACA2_MISSION_5_OPERATOR_RECONCILIATION_DESIGN_2026-12-02.md)
 - [C00 source audit](ACA2_C00_SOURCE_AUDIT_WORKING_REPORT_2026-12-02.md)
 - [C00 branch-specific review packet](ACA2_C00_RECOVERY_SOURCE_PACKET_FOR_EXTERNAL_REVIEW_2026-12-03.md)
-- [C05 recovery integrity contract](ACA2_C05_RECOVERY_INTEGRITY_CONTRACT_2026-12-03.md) — to be authored from this audit.
+- [C05 recovery integrity contract](ACA2_C05_RECOVERY_INTEGRITY_CONTRACT_2026-12-03.md) — proposed contract, not implemented.
 
 
 ### C05-SRC-15 — compensation flag does not prove every mutated owner was restored

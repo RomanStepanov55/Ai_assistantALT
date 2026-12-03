@@ -178,3 +178,8 @@ These are source-confirmed API/locking facts and contract gaps, not claims that 
 ## 11. Nested-lock deadlock condition
 
 C05-SRC-27 records a further implementation hazard: the existing scheduler call graph nests ready_tasks → dependency_ready → _refresh_blocked, while assign/finish/cancel/status also call _refresh_blocked; BudgetManager.consume calls check. Wrapping each method independently with a plain non-reentrant Lock can self-deadlock. The contract now requires reentrant locks or private locked helpers and T56 adds bounded-timeout tests on the real call graph. This is a potential implementation deadlock, not a reproduced current runtime defect. No runtime/test code changed; C05 remains NOT FROZEN.
+
+
+## 12. Scheduler configuration immutability
+
+C05-SRC-28 records that `AgentScheduler.max_parallel` and `AgentScheduler.budget` are currently public, directly rebindable attributes. The scheduler mutex does not protect direct assignment to either attribute; a caller could change the slot guard or swap the BudgetManager object after its identity has been captured. The contract now requires read-only/immutable scheduler configuration for C05, or explicit lock-aware reconfiguration unavailable during a compensation lease. T57 adds direct assignment, reference-swap and task-spec digest stability tests. No runtime/test source changed; C05 remains NOT FROZEN.

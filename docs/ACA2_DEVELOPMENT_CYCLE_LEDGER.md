@@ -717,3 +717,8 @@ Clarified global lock order for the proposed compensation protocol: acquire owne
 ### 2026-12-03 — scheduler compensation snapshot completeness
 
 Source review found AgentScheduler.snapshot() omits _counter and _assignment_ids; release() removes an ID but keeps the counter monotonic, whereas restore_from_snapshot() recomputes the counter from remaining suffixes. Restoring after releasing the highest ID can therefore reissue that ID. C05 now requires versioned compensation_snapshot()/restore_compensation_snapshot() covering tasks, assignment IDs, counter and max_parallel, with a fresh digest check. T49 includes a released-highest-ID fixture. Lock coverage includes dependency_ready/status due to _refresh_blocked() mutations. Source-level finding only; no runtime/test code changed and no test reproduction run.
+
+
+### 2026-12-03 — full owner snapshots bound to compensation markers
+
+Clarified that result_commit_prepared persists each full canonical before-snapshot payload and validator-computed digest before mutation; result_commit_aborted persists live validator-observed after-snapshot payloads and computed digests. Recovery after reopen can validate stored bytes but cannot use reconstructed owners to create/repair proof. T42/T49 cover this binding. Documentation-only; no runtime/test source changed.

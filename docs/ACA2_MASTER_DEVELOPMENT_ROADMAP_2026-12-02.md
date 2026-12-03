@@ -509,3 +509,6 @@ Grok re-reviewed HEAD `8e24cffb3c609056f6e46b9d0fe4488c9303cf97` and returned AC
 - Proposal expiry is server-generated during preview from one SQLite timestamp plus SERVER_POLICY_TTL_SECONDS. Client expiry/TTL input is rejected as MALFORMED_PROPOSAL_EXPIRY; confirmation uses one SQLite timestamp and equality is stale.
 
 T42/T49/T52/T53 and source ownership were aligned. These are docs-only changes; no runtime/test implementation changed and no tests ran. Proposed mutex/proof APIs do not exist yet. C05 remains NOT FROZEN pending independent review of lock coverage and implementability.
+
+
+C05 lock-order clarification: owner mutexes are acquired first in fixed order cycle_state then scheduler; SQLite transactions are acquired afterward. No code may wait for an owner mutex while holding a SQLite transaction. This is a proposed integration invariant, not an existing runtime guarantee.

@@ -553,3 +553,18 @@ A minimal test-environment setup was added on `brain-v2` only:
 - Two test methods in `tests/test_local_event_store.py` were moved above the `if __name__ == "__main__"` guard so pytest can collect them. This is a test-only correction; no runtime behavior changed.
 
 GitHub Actions run 3 was observed in `in_progress` at commit `5d4c68ab6e40c1c60f0a437ac1f1297fcb115f09`. No passing/failing test result is claimed until the run completes and its job logs/count are inspected. C00 remains PARTIAL / CI VERIFICATION PENDING.
+
+
+## 3V. C00 closure — source baseline and full test baseline established
+
+GitHub Actions workflow run 3 completed successfully for commit `5d4c68ab6e40c1c60f0a437ac1f1297fcb115f09`:
+
+- Command: `python -m pytest tests/ -x -q`
+- Environment: GitHub-hosted Ubuntu runner, Python 3.12.16, pytest 9.2.0
+- Result: **672 passed in 13.65s**
+- Job: https://github.com/RomanStepanov55/Ai_assistantALT/actions/runs/47071511638
+- Job log confirms successful dependency installation and full-suite completion.
+
+The two event-cursor tests previously nested under the script guard were moved into the test class before the guard; they are now included in the collected suite. The later commits after the passing test commit changed only documentation/README, not runtime or test code. A newer docs-only push also triggered a redundant CI run; the passing run above is the verified full suite for the current runtime/test snapshot.
+
+**C00 status: COMPLETE (audit baseline).** This closes the repository baseline, Python caller inventory, recovery/persistence source inventory, and reproducible test baseline. It does not mean the recovery defects listed in 3N–3R are fixed; those findings are carried forward into C05. No runtime behavior was changed in C00. One test file was corrected for collection.

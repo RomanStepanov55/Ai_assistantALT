@@ -245,3 +245,10 @@ The independent review identified a contract-level false-positive: the earlier d
 ### C05-SRC-22 — LocalEventStore.verify() authenticates the hash chain but does not validate event vocabulary
 
 `LocalEventStore.verify()` checks sequence continuity, previous-hash linkage and recomputed event hash, then returns true. It does not validate event_type against a registered schema/vocabulary. `RecoveryManager` separately rejects unknown replay event types, but the runtime journal verifier can still observe a hash-valid unknown event unless its canonical validator performs an explicit event-schema pass. A valid hash chain is not sufficient to classify unknown event semantics as safe. The canonical journal validator must reject unknown event types and malformed payload schemas before recovery classification.
+
+
+### C05-SRC-23 — duplicate-terminal result marker is misclassified by the legacy inspector
+
+In `journal_commit_inspector.inspect_journal_result_commits()`, a terminal marker first checks `task not in active` and emits `TERMINAL_WITHOUT_PREPARE`; only afterward does it check `task in terminal` for `DUPLICATE_TERMINAL`. After the first terminal marker, the task has already been removed from `active`, so a second terminal marker takes the earlier branch and the `DUPLICATE_TERMINAL` branch is unreachable for the ordinary duplicate-terminal sequence.
+
+**Required policy:** the canonical state machine must distinguish (a) duplicate terminal after a previously closed envelope (`DUPLICATE_TERMINAL`) from (b) terminal with no prior prepare (`TERMINAL_WITHOUT_PREPARE`). All compatibility inspectors must return the same canonical code. Add a dedicated duplicate-terminal regression test.

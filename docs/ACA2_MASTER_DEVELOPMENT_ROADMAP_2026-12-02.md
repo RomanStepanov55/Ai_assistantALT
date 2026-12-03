@@ -496,3 +496,6 @@ C05 final documentation lint: removed the obsolete secondary fallback-code label
 
 
 C05 acceptance matrix synchronized: T27's crash-after-prepare case is now explicitly mapped in the test plan; T49–T53 are now included in both the contract matrix and plan. A document-level ID scan confirms T01–T53 are present in each. No runtime/test code changed; no tests run.
+
+
+C05 T42 final parity: invalid proof schema/source/revision transition is RECOVERY_REFUSED; absent or unverifiable compensation evidence is UNRESOLVED_ABORT / REVIEW_REQUIRED. Contract and test-plan oracles aligned.

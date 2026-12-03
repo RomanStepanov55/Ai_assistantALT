@@ -314,8 +314,8 @@ The exact emitted-code registry must be implemented as a closed enum and reviewe
 
 | Outer × inner cell | Exact finding code | Cell classification |
 |---|---|---|
-| PREPARED × absent | CYCLE_HAS_IN_PROGRESS_OPERATION | IN_PROGRESS |
-| PREPARED × PREPARED | CYCLE_HAS_IN_PROGRESS_OPERATION | IN_PROGRESS |
+| PREPARED × absent | CYCLE_HAS_IN_PROGRESS_OPERATION | IN_PROGRESS pair; cycle finding is REVIEW_REQUIRED |
+| PREPARED × PREPARED | CYCLE_HAS_IN_PROGRESS_OPERATION | IN_PROGRESS pair; cycle finding is REVIEW_REQUIRED |
 | PREPARED × COMMITTED | OUTER_INNER_STATE_INCOMPLETE | REVIEW_REQUIRED |
 | PREPARED × COMPENSATED_ABORT | OUTER_INNER_STATE_INCOMPLETE | REVIEW_REQUIRED |
 | PREPARED × UNRESOLVED_ABORT | OUTER_INNER_STATE_INCOMPLETE | REVIEW_REQUIRED |
@@ -499,7 +499,7 @@ These cases extend T01–T30; they do not replace them. The current matrix conta
 | T39 | Outer ABORTED while inner result marker is absent/PREPARED because abort-marker append failed | REVIEW_REQUIRED; retain the dangling inner state; never infer compensation or replay worker |
 | T40 | Reopen database after scheduler mutation-then-raise and state rollback; reconstruct scheduler from checkpoint | Reconstructed scheduler does not prove compensation; durable owner proof absent means UNRESOLVED_ABORT |
 | T41 | Duplicate result-commit terminal marker after a valid prepare+terminal sequence | DUPLICATE_TERMINAL; terminal without any prepare remains TERMINAL_WITHOUT_PREPARE; all inspectors agree |
-| T42 | Version-1 compensation proof schema and evidence adversarial cases: invalid proof_version/type, extra/unknown owner key, owner_type mismatch, invalid snapshot_source or invalid typed revision transition → `RECOVERY_REFUSED`; missing prepare baseline/owner, false restored, producer-supplied after digest, digest mismatch, unavailable live API or reconstructed snapshot → `UNRESOLVED_ABORT`; no retry/T29. Positive fixture must include exact `cycle_state` and `scheduler` owner entries bound in the prepare marker |
+| T42 | Owner-specific version-1 proof schema: invalid proof_version/type, extra/unknown owner key, owner_type mismatch, invalid snapshot_source, invalid cycle_state revision transition, or any scheduler revision field → `RECOVERY_REFUSED`; missing prepare baseline/owner, false restored, producer-supplied after digest, digest mismatch, unavailable live API/lock or reconstructed snapshot → `UNRESOLVED_ABORT`; no retry/T29. Positive fixture binds exact cycle_state and scheduler baselines in prepare marker; scheduler has no revision fields |
 | T43 | Apply cross-protocol matrix to a non-`ingest_result` operation kind | Normal operation validated without inner envelope; any attached result envelope yields RESULT_ENVELOPE_OPERATION_MISMATCH |
 | T44 | `APPLIED × COMMITTED` with accepted=False, missing or non-boolean accepted | RECOVERY_REFUSED; zero finalization writes |
 | T45 | C05 inspection/ATTACH_EVIDENCE receives apparently independent receipt or acknowledgement | `external_outcome_status` remains UNKNOWN |
@@ -510,7 +510,7 @@ These cases extend T01–T30; they do not replace them. The current matrix conta
 | T50 | Cycle has otherwise clean records but one operation is PREPARED × absent/PREPARED, or a batch finalization partially succeeds | Emit CYCLE_HAS_IN_PROGRESS_OPERATION or PARTIAL_FINALIZATION; cycle-level CLEAN is forbidden |
 | T51 | Automatic finalization for non-ingest APPLIED operation has no accepted field; compare with ingest_result | Non-ingest absent accepted field is valid; presence is UNEXPECTED_ACCEPTED_FIELD; ingest_result requires strict accepted=True |
 | T52 | Unknown or contradictory finding-code policy entry | Closed registry: each code has one classification; unknown code defaults only to RECOVERY_REFUSED; cross-protocol refusal/review codes remain disjoint |
-| T53 | Client supplies/extends expiry, expiry type is malformed, or alternate/client clock is used | Preview ignores no client-provided expiry silently: reject any client expiry/TTL field; server persists `sqlite_now + SERVER_POLICY_TTL_SECONDS` using one SQLite timestamp in the proposal transaction. Confirm uses one SQLite timestamp in its own `BEGIN IMMEDIATE`; strict non-bool integer epoch seconds; equality is stale; no other clock is consulted |
+| T53 | Client supplies/extends expiry, expiry type is malformed, or alternate/client clock is used | Reject any client expiry/TTL field as `MALFORMED_PROPOSAL_EXPIRY`; server persists `sqlite_now + SERVER_POLICY_TTL_SECONDS` using one SQLite timestamp in the proposal transaction. Confirm uses one SQLite timestamp in its own `BEGIN IMMEDIATE`; strict non-bool integer epoch seconds; equality is stale; no other clock is consulted |
 
 Historical records with legacy boolean compensation flags are untrusted regardless of their truth value. Migration must preserve them as historical observations, not synthesize per-owner proof. A successful current implementation must never infer an owner restoration from a post-restart scheduler reconstruction because that reconstruction may have discarded the divergent live state.
 

@@ -461,3 +461,17 @@ The corrected contract pass was followed by a focused source read of `result_ing
 - SRC-22: LocalEventStore.verify() validates hash-chain integrity but not event vocabulary/schema; hash-valid unknown events must still fail closed.
 
 The contract's T33, T32 and T34 cover these respectively. The C05 matrix is now T01–T40. Grok's reviewed runtime/test snapshot remains `d3fb855910cfc1da80188ae08186e8c3f0504ca3`; all later changes are documentation-only. C05 remains design-only and not frozen.
+
+
+### C05 follow-up review — second Grok conditions (2026-12-03)
+
+Grok's second pass returned ACCEPT WITH CONDITIONS and identified seven remaining contract/test-plan issues. The documentation-only correction now records:
+- exact proof_version=1 compensation record schema with mandatory cycle_state and scheduler owners, canonical before/after digests and revision checks;
+- outer × inner matrix scoped exclusively to kind=ingest_result; non-ingest envelopes rejected, and APPLIED×COMMITTED requires strict accepted is True;
+- C05 always leaves external_outcome_status=UNKNOWN;
+- automatic finalization repeats the snapshot barrier under BEGIN IMMEDIATE;
+- expiry uses one trusted server-side UTC timestamp; equality is expired;
+- T05 has one exact oracle, T08 is exactly DUPLICATE_PREPARE;
+- test ownership is mapped through T48, including canonical digest parity via LocalEventStore.request_hash and _canonical.
+
+A normative finding-code → classification/resolution map is added in contract §9.1. The test plan remains design-only. Runtime and tests remain unchanged. C05 is not frozen pending independent re-review of this revision.

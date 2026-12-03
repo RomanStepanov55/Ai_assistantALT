@@ -564,3 +564,8 @@ C05-SRC-33 identifies directly rebindable CycleRuntime collaborator attributes. 
 ### C05 same-host multi-process ownership — T62 (2026-12-03)
 
 C05-SRC-34 identifies that the planned in-memory cycle_state/scheduler/budget mutexes do not coordinate separate CycleRuntime instances in separate processes, even when they share one SQLite database. SQLite serializes writes but not in-memory owner mutation between transactions. Added a local process ownership lease before owner locks and before outer operation prepare, automatic release on process termination, and mandatory recovery before a successor runtime can mutate. Global order: process_runtime_lease → cycle_state → scheduler → budget → SQLite. T62 requires two real processes and independent SQLite connections. No runtime/test implementation changed; C05 remains NOT FROZEN pending independent review.
+
+
+### C05 T62 lease lifecycle refinement (2026-12-03)
+
+Clarified that the runtime ownership lease is acquired during CycleRuntime construction, held until explicit idempotent close()/context-manager exit, and permanently disables mutation after close. Same-process duplicate runtimes are rejected by a process-local registry; separate processes are excluded by an OS-level local lock. A successor must recover the latest durable checkpoint before mutation. T62 covers both cases and process-death release. Documentation only.

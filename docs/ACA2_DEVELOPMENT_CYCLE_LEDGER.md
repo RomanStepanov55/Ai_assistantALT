@@ -772,3 +772,8 @@ CycleRuntime currently stores all collaborators as public rebindable attributes.
 ### 2026-12-03 — C05-SRC-34 same-host multi-process ownership boundary
 
 A source/architecture pass found that per-object owner mutexes cannot exclude a second process with independently constructed CycleRuntime/state/scheduler objects and a separate SQLite connection to the same database. SQLite serializes individual writes, not the in-memory owner mutations between _run() transaction boundaries. C05 now requires a local process ownership lease before owner locks and before outer operation prepare, automatic release on process termination, and mandatory recovery before a successor runtime mutates. T62 covers two-process exclusion, process-death release and successor recovery. This is a confirmed gap in the proposed lock boundary; no competing-process corruption was reproduced. No runtime/test code changed; C05 remains NOT FROZEN.
+
+
+### C05 T62 lease lifecycle clarification (2026-12-03)
+
+Specified the runtime ownership lease as a runtime-lifetime lease acquired in CycleRuntime construction before budget binding or any owner/SQLite mutation, held until explicit idempotent close()/context-manager exit, with mutation disabled after close. Added a process-local registry for same-process duplicate exclusion in addition to the OS cross-process lock. Successor runtimes must recover before mutation; process termination releases the OS lock. T62 now tests both same-process and cross-process exclusion. Documentation only; no runtime/test implementation changed.

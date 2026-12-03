@@ -521,3 +521,6 @@ C05 proof durability refinement: result_commit_prepared must persist full canoni
 
 
 C05 scheduler proof completeness: compensation_snapshot includes a canonical task_specs_digest (task_id, description, dependencies, required_capabilities, priority) in addition to tasks, assignment IDs, counter and max_parallel. The referenced BudgetManager must remain unchanged during ingest_result compensation; future budget mutation requires a separate owner proof. T49 covers both.
+
+
+C05 source audit now records C05-SRC-24: AgentScheduler.snapshot() omits `_counter`/`_assignment_ids`, while release() preserves the monotonic counter and restore_from_snapshot() recomputes it from remaining IDs. This can regress the allocator after releasing the highest ID. The proposed full compensation snapshot and T49 regression fixture address the proof boundary; no runtime/test implementation changed.

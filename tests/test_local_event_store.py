@@ -69,9 +69,6 @@ class TestLocalEventStore(unittest.TestCase):
             self.store.verify()
 
 
-if __name__ == "__main__":
-    unittest.main()
-
     def test_event_cursor_global_and_cycle_scoped(self):
         self.store.append("a", "event", {"n": 1})
         self.store.append("b", "event", {"n": 2})
@@ -84,3 +81,7 @@ if __name__ == "__main__":
             self.store.events(after_seq=-1)
         with self.assertRaises(ValueError):
             self.store.events(cycle_id="", after_seq=0)
+
+
+if __name__ == "__main__":
+    unittest.main()

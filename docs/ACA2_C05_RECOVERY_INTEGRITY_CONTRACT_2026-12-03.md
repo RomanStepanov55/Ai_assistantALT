@@ -140,7 +140,11 @@ Do not expose an ambiguous `safe=True` or `success=True` as a synonym for any of
 
 APPLIED must never be converted to ABORTED because owners may already hold the effect. An APPLIED operation may be finalized as COMMITTED only when the durable checkpoint proves the local bookkeeping effect at or beyond the recorded revision, all owner invariants pass, all operation/journal/evidence checks pass, and no unresolved finding exists. This finalization changes bookkeeping only.
 
+For `ingest_result`, COMMITTED means the command outcome and local bookkeeping are durably recorded; it does not mean the task result was accepted or the worker succeeded. A completed/rejected command may be COMMITTED with `accepted=False` only when its inner result-commit envelope proves complete compensation. The outer operation and inner result-commit state machines must be cross-validated.
+
 ### 7.2 Result-commit envelope
+
+The result-commit envelope is a sub-protocol of the enclosing `ingest_result` operation, not a second unrelated task log. Every marker must carry the outer `op_id` and canonical request/result digest references. The validator must join the inner envelope to the outer operation row and enforce the cross-protocol matrix in §8.3.
 
 | Current state | Event | Next state | Retry policy |
 |---|---|---|---|
@@ -193,6 +197,7 @@ For every operation row:
 - One shared pure state-machine validator used by RecoveryManager adapter, CycleRuntime adapter, journal_integrity, journal_commit_inspector and RecoveryAudit.
 - Require strict boolean aggregate compensation outcome, derived from verified restoration/unchanged state of every local owner; never parse human-readable reason text.
 - Bind every result-commit envelope to its enclosing `ingest_result` operation using `op_id`, request hash and result digest.
+- Enforce cross-protocol combinations: accepted result → committed inner envelope + committed outer operation; rejected fully compensated result → compensated-abort inner envelope + committed outer command outcome with `accepted=False`; unresolved partial effect → APPLIED/incomplete outer operation and unresolved inner envelope.
 - Permit only local re-ingestion of the same verified durable result after a compensated abort; never rerun a worker. If the request is missing/unverifiable, retain unresolved status.
 - Reject retry after commit; unresolved abort remains open for review.
 - Validate task_id/agent_id identity consistency across all markers.
@@ -328,6 +333,8 @@ No wholesale rewrite, no deletion of historical records, no arbitrary repair scr
 | T25 | Scheduler.finish mutates scheduler then raises; receipt rollback succeeds | Compensation is not marked successful unless scheduler is also proven restored |
 | T26 | Result-commit envelope task/agent/op_id/request digest does not match the outer operation row | RESULT_ENVELOPE_OPERATION_MISMATCH |
 | T27 | Process interruption after result prepare | Local result may be re-ingested only from the same verified durable request; worker is never called again; otherwise unresolved |
+| T28 | Outer operation state/result disagrees with inner result-commit envelope | CROSS_PROTOCOL_STATE_MISMATCH |
+| T29 | Compensated rejection has accepted=False and a compensated-abort inner marker | Outer operation may be COMMITTED only as a durable rejected command, never as task success |
 
 ## 15. Acceptance criteria
 

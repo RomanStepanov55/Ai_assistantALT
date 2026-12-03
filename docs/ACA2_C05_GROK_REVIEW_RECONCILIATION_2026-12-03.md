@@ -146,3 +146,10 @@ The detailed plan updates T28, T42, T49, T52 and T53 and maps T49/T53 to the act
 ### Lock-order clarification
 
 The owner-lock prerequisite now defines a global acquisition order: acquire owner mutexes in the fixed order cycle_state then scheduler, then acquire SQLite transactions. No code path may hold a SQLite transaction while waiting for either owner mutex. This avoids an owner↔database lock-order inversion in the proposed protocol. It does not claim that these mutexes currently exist; implementation must route every relevant owner mutator through them or leave compensation unresolved.
+
+
+### Additional source finding — scheduler allocator state is absent from snapshot
+
+A deeper read of AgentScheduler.release() and restore_from_snapshot() exposed a second incompleteness in the previously proposed snapshot/restore proof. release() removes the released assignment ID from _assignment_ids but deliberately leaves the monotonic _counter unchanged. The public snapshot() omits both _assignment_ids and _counter; restore_from_snapshot() recomputes _counter from only the remaining assignment-ID suffixes. Example: assign IDs 1 and 2, release ID 2 while ID 1 remains; restore_from_snapshot(snapshot()) resets the counter to 1, so the next assignment can reuse ID 2. Thus snapshot()/restore_from_snapshot()/snapshot() is not an exact restoration proof for future scheduler behavior.
+
+The contract now requires a versioned compensation_snapshot()/restore_compensation_snapshot() API that captures task records, exact assignment-ID set, monotonic counter and max_parallel guard, validates the complete snapshot, restores atomically and is verified by a fresh full snapshot digest. T49 includes the released-highest-ID fixture. The scheduler lock must also cover dependency_ready/status because both call _refresh_blocked() and can mutate derived task state. This is a source-level state-coverage finding; no runtime reproduction was executed and no source/test code was changed.

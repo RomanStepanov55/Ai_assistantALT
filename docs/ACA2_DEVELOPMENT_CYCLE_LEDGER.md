@@ -680,3 +680,8 @@ Test plan expanded from T01–T48 to T01–T53: T49 proof self-certification, T5
 ### 2026-12-03 — T28 finding-code oracle consistency
 
 A final cross-check caught T28 still using `CROSS_PROTOCOL_STATE_MISMATCH` as a blanket code for the entire matrix. Corrected contract and plan: terminal contradictions use refusal-only `CROSS_PROTOCOL_STATE_MISMATCH`; incomplete non-contradictory pairs use review-only `OUTER_INNER_STATE_INCOMPLETE` or `MISSING_NONTERMINAL_MARKER`. Also removed a duplicate `RESULT_ENVELOPE_OPERATION_MISMATCH` map entry and made expiry comparison use explicit UTC epoch-seconds names. Documentation-only; no runtime/test changes and no tests run.
+
+
+### 2026-12-03 — compensation proof schema versus evidence classification
+
+Separated malformed proof schema from missing/unverifiable compensation evidence: malformed types/version/extra owner/owner_type mismatch → RECOVERY_REFUSED; missing prepare baseline/owner, false restoration, producer-supplied after digest, wrong snapshot source, digest mismatch, invalid revision transition or reconstructed snapshot → UNRESOLVED_ABORT / REVIEW_REQUIRED. T42 updated to exact oracle; §9.1 map entries are disjoint. Documentation-only; no tests run.

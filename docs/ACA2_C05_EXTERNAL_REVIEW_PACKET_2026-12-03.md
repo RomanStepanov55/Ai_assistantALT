@@ -8,7 +8,7 @@
 - Default branch: `main`
 - **Review branch: `brain-v2`**
 - Grok-reviewed runtime/test snapshot: `d3fb855910cfc1da80188ae08186e8c3f0504ca3`
-- Documentation reconciliation snapshot before this packet refresh: `5b7fdf72743d2834a0c9343dc048fd0154a49521`
+- Documentation reconciliation snapshot before this packet refresh: `75271779ccab21411f17288193780203b674acfc`
 - Branch tree: https://github.com/RomanStepanov55/Ai_assistantALT/tree/brain-v2
 - Runtime and test files are unchanged from the Grok-reviewed snapshot; subsequent commits are documentation-only. The packet itself is updated in the commit following the documentation snapshot above.
 
@@ -64,7 +64,7 @@ The current full suite passed on the same runtime/test snapshot: [GitHub Actions
 6. Are there malformed data paths that still escape as exceptions or are coerced into ordinary FAILED status?
 7. Are the preview/confirm transaction, stale-proposal binding, idempotency and concurrency rules sufficient?
 8. Are any policy mappings too permissive or internally contradictory?
-9. Are there missing adversarial tests beyond the 40 cases in the current contract?
+9. Are there missing adversarial tests beyond the 48 cases in the current contract?
 10. Which claims are confirmed source defects, test gaps, potential risks, or not defects?
 
 ## 6. Required output format
@@ -92,7 +92,7 @@ Finish with one verdict: ACCEPT, ACCEPT WITH CONDITIONS, or REJECT. Do not write
 
 ## 8. Latest C05 audit refinement
 
-The current C05 source audit and contract include findings C05-SRC-15–19 and a 40-case test matrix. In particular:
+The current C05 source audit and contract include findings C05-SRC-15–19 and a 48-case test matrix. In particular:
 - scheduler finish can mutate before an exception; receipt-only rollback is not aggregate compensation;
 - scheduler task state is reconstructed from dispatch records, so an unverified partial scheduler mutation can be lost from the durable checkpoint;
 - result-commit envelopes must link to the outer `ingest_result` operation via op_id/request/result digests;
@@ -114,7 +114,7 @@ The latest contract explicitly states:
 
 ## 10. C05 test implementation plan
 
-[Open the C05 adversarial test implementation plan](ACA2_C05_TEST_IMPLEMENTATION_PLAN_2026-12-03.md). It maps the contract's 40 cases to proposed pytest modules, fixtures, raw-database mutation tests, crash/multiprocess scenarios and existing test modules to extend. This plan is not implemented; the existing 672-test suite is only the baseline.
+[Open the C05 adversarial test implementation plan](ACA2_C05_TEST_IMPLEMENTATION_PLAN_2026-12-03.md). It maps the contract's 48 cases to proposed pytest modules, fixtures, raw-database mutation tests, crash/multiprocess scenarios and existing test modules to extend. This plan is not implemented; the existing 672-test suite is only the baseline.
 
 
 ## 11. Second CI confirmation
@@ -128,6 +128,6 @@ Grok's branch-specific review returned **ACCEPT WITH CONDITIONS**. The report di
 
 Read the reconciliation: [C05 Grok Review Reconciliation](ACA2_C05_GROK_REVIEW_RECONCILIATION_2026-12-03.md).
 
-The corrected contract now rejects historical standalone boolean compensation flags, requires versioned per-owner proof, specifies the full outer/inner protocol state-pair matrix, hardens transactional proposal confirmation, preserves the separate policy-gated automatic bookkeeping-finalization path, prevents operator acknowledgement from asserting external truth, corrects T08 to DUPLICATE_PREPARE, distinguishes duplicate terminal from terminal-without-prepare in T41, and expands the matrix to T01–T41. The source audit records SRC-20–23 for reason-string finalization parsing, shared legacy envelope-key namespace, and unknown event types under a valid hash chain. All 19 commits after Grok's reviewed runtime/test snapshot contain documentation-only changes; compare confirms no runtime or test files changed. The cited baseline GitHub Actions run 38 is completed with conclusion success on commit `89f6827850257126df70198dc23653c424427c68`. C05 remains design-only and is not frozen. No runtime or C05 test code has changed.
+The corrected contract now requires a literal proof_version=1 per-owner record with exactly cycle_state and scheduler owners, canonical before/after snapshot digests and revision checks; scopes the outer/inner matrix to kind=ingest_result; rejects APPLIED finalization unless accepted is strict True; keeps external_outcome_status UNKNOWN throughout C05; repeats the snapshot barrier for automatic finalization under BEGIN IMMEDIATE; uses one trusted server-side UTC expiry clock; gives T05 an exact oracle; fixes T08 to DUPLICATE_PREPARE; distinguishes duplicate terminal from terminal-without-prepare in T41; and expands the matrix to T01–T48. Contract §9.1 adds the normative finding-code policy map and canonical request-digest rule. The test plan maps T31–T48 to proposed test modules and source owners. The source audit records SRC-20–23 for reason-string finalization parsing, shared legacy envelope-key namespace, unknown event types under a valid hash chain, and duplicate-terminal classification. All 19 commits after Grok's reviewed runtime/test snapshot contain documentation-only changes; compare confirms no runtime or test files changed. The cited baseline GitHub Actions run 38 is completed with conclusion success on commit `89f6827850257126df70198dc23653c424427c68`. C05 remains design-only and is not frozen. No runtime or C05 test code has changed.
 
-The current review target is this exact branch HEAD. If any later commit is pushed, reviewers must refresh the branch HEAD and compare the relevant runtime/test files before issuing a final verdict.
+The current review target is this exact branch HEAD. The second Grok follow-up remains ACCEPT WITH CONDITIONS; the seven conditions have been addressed in the proposed contract/test plan, but no implementation or tests have been run. Please re-review the updated contract and test plan, especially §7.2, §8.3, §9.1, §10, §16 and T42–T48. If any later commit is pushed, reviewers must refresh the branch HEAD and compare the relevant runtime/test files before issuing a final verdict.

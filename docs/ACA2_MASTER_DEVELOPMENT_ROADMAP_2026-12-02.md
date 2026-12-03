@@ -409,3 +409,15 @@ The contract is design-only. No C05 runtime code has been changed. Next gate: in
 Added `docs/ACA2_C05_EXTERNAL_REVIEW_PACKET_2026-12-03.md`. It identifies the public repository's non-default review branch `brain-v2`, exact revision, branch-specific source links, current contract/audit, relevant tests, and the verified 672-test CI baseline. The previous external reviewer searched the default branch; this packet explicitly corrects that access path.
 
 Next gate: independent adversarial review only. No C05 runtime implementation until the review is reconciled and the finding/policy matrix is frozen.
+
+
+### C05 audit refinement — result-ingestion owner compensation (2026-12-03)
+
+A deeper review of `AgentScheduler.finish()`, `ingest_agent_result()` and `CycleRuntime._run()` added findings C05-SRC-15–18:
+- compensation success currently describes receipt rollback, not verified restoration of every owner;
+- scheduler.finish mutates task state before refreshing dependents; if it raises after mutation, cycle state rollback does not restore or compare the scheduler;
+- scheduler task state is reconstructed from cycle dispatch records; the durable runtime checkpoint stores only scheduler max_parallel in extras;
+- the inner result-commit envelope is not linked to the outer `ingest_result` operation ID/request digest;
+- outer operation COMMITTED can represent a durably recorded rejected command, so outer operation state and inner result envelope need an explicit cross-protocol matrix.
+
+The contract now has 30 adversarial cases and requires pre/post scheduler snapshot verification, strict aggregate compensation, outer/inner operation linkage, and local-only result re-ingestion. No runtime code changed.

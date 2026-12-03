@@ -289,3 +289,12 @@ brain/budget_manager.py exposes consume() and refund() as independent usage muta
 **Required policy:** add a dedicated BudgetManager mutex and route remaining(), check(), consume(), refund() and snapshot() through it. Prevent external mutation through returned usage references (make BudgetUsage immutable/private or return defensive copies) and prevent unlocked limits rebinding. During result-ingestion compensation, acquire this lock after the scheduler lock, retain it through abort append, and compare the same BudgetManager object identity plus the complete limits/usage snapshot before and after. The global lock order becomes cycle_state → scheduler → budget → SQLite; no reverse acquisition is permitted. If lock coverage, object identity or snapshot equality cannot be proved, compensation remains UNRESOLVED_ABORT. No budget mutation is allowed in this path; future budget mutation requires a separately proven compensation record.
 
 No runtime or test code was changed. No concurrency exploit was reproduced.
+
+
+### C05-SRC-27 — Proposed owner mutexes must account for nested lock acquisition
+
+**Classification:** potential implementation deadlock derived from confirmed source call relationships; no mutex implementation or deadlock reproduction exists yet.
+
+The current AgentScheduler call graph contains nested calls that will become re-entrant if each public method independently acquires the proposed scheduler mutex: ready_tasks() calls dependency_ready(), which calls _refresh_blocked(); assign(), finish(), cancel(), dependency_ready() and status() also call _refresh_blocked(). The current BudgetManager.consume() calls check(), so independently locking both methods nests the budget mutex. A plain non-reentrant Lock wrapped around each method can deadlock on these existing paths even in a single thread.
+
+**Required policy:** implement either reentrant owner mutexes or a public-lock/private-locked-helper design that guarantees exactly one acquisition per operation. Preserve the global cross-owner order cycle_state → scheduler → budget → SQLite. Add a bounded-timeout test that exercises ready_tasks(), dependency_ready(), assign(), finish(), cancel(), status() and BudgetManager.consume() with locking enabled; any deadlock fails the C05 gate. This is a design hazard, not a current runtime defect.

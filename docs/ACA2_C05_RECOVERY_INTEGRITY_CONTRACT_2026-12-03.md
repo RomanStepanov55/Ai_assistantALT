@@ -19,7 +19,7 @@ C05 does not make recovery more permissive. It makes the trust boundary explicit
 2. **No inferred truth:** a journal marker, operation row, checkpoint, result receipt, scheduler status or operator acknowledgement proves only the local fact represented by that record.
 3. **Fail closed:** unknown schema, invalid hash chain, missing required data, contradictory markers, malformed values, stale proposal or incomplete bounded scan cannot be classified CLEAN.
 4. **One validator/policy:** all entry points delegate to one canonical integrity validator and one finding policy.
-5. **Inspection is read-only:** no operation finalization, state mutation or event append occurs during inspection or preview.
+5. **Inspection is read-only:** no operation finalization, state mutation or event append occurs during inspection or preview. A separate policy-gated bookkeeping finalization is an explicit exception to operator-confirmed mutation, never part of inspection; it has its own durable event and result.
 6. **Explicit mutation:** only a typed, previewed, confirmed resolution can append a decision or perform permitted bookkeeping.
 7. **Append-only history:** operator decisions are new events; the records that caused the incident are never deleted or rewritten.
 8. **Idempotency:** retrying the same confirmation cannot create a second logical decision.
@@ -150,11 +150,11 @@ The result-commit envelope is a sub-protocol of the enclosing `ingest_result` op
 |---|---|---|---|
 | absent | result_commit_prepared | PREPARED | No retry while open |
 | PREPARED | result_commit_committed | COMMITTED | Terminal; no retry |
-| PREPARED | result_commit_aborted with strict boolean true | COMPENSATED_ABORT | Retry may be allowed after fresh validation |
-| PREPARED | result_commit_aborted with false/missing/null/string/malformed flag | UNRESOLVED_ABORT | No retry; manual review |
+| PREPARED | result_commit_aborted with a valid versioned per-owner compensation record | COMPENSATED_ABORT | Retry may be allowed after fresh validation |
+| PREPARED | result_commit_aborted with absent, legacy, unversioned, incomplete, false or malformed owner proof | UNRESOLVED_ABORT | No retry; manual review |
 | COMMITTED | any later prepare | invalid | Terminal |
 
-A compensation flag proves only that every local owner touched by result ingestion has been verified restored to its pre-operation state. The current implementation restores cycle state but does not restore or compare the scheduler after a failing finish call. `AgentScheduler.finish()` mutates task status/outcome before refreshing blocked dependents, while the durable checkpoint reconstructs scheduler state from cycle dispatch records and stores only max_parallel in extras. A failure after scheduler mutation can therefore leave live scheduler state divergent while the checkpoint contains the rolled-back dispatch state. The flag must be derived from explicit per-owner outcomes, never from matching a word in a reason string. It does not prove external work did not occur.
+A historical boolean such as compensation_succeeded=true is never sufficient proof, including when it is a strict JSON boolean. COMPENSATED_ABORT requires a versioned, schema-validated per-owner compensation record bound to the exact outer op_id, task/agent identity, request hash and result digest. The record must enumerate every local owner touched by ingestion, identify its pre-operation snapshot/version and post-compensation snapshot/version, and carry a mechanically verifiable outcome for each owner. Missing owner coverage, legacy/unversioned records, unknown owner types, snapshot mismatch or unverifiable restoration produce UNRESOLVED_ABORT. Existing historical true markers remain untrusted and are not upgraded by inference. The current implementation restores cycle state but does not restore or compare the scheduler after a failing finish call. AgentScheduler.finish() mutates task status/outcome before refreshing blocked dependents, while the durable checkpoint reconstructs scheduler state from cycle dispatch records and stores only max_parallel in extras. A failure after scheduler mutation can therefore leave live scheduler state divergent while the checkpoint contains the rolled-back dispatch state. The compensation proof must be generated from owner snapshots/validated owner APIs, never from a reason string or a post-restart reconstruction. It does not prove external work did not occur.
 
 A retry after a validated compensated abort means only local re-ingestion of the same durable validated result request. It must never rerun the worker or any external action. The enclosing `ingest_result` operation row already stores the full result request; the result-commit envelope must be linked to that operation via `op_id` and canonical request/result digest. A new ingestion attempt uses a new outer `op_id`, while preserving the same task/agent identity and result digest; reusing the old committed op_id returns its cached outcome and is not a retry. If the durable result cannot be recovered and verified, the case remains unresolved and no worker replay is allowed.
 
@@ -196,7 +196,7 @@ For every operation row:
 
 - One shared pure state-machine validator used by RecoveryManager adapter, CycleRuntime adapter, journal_integrity, journal_commit_inspector and RecoveryAudit.
 - Snapshot the scheduler before result finalization. After an exception, verify the scheduler is unchanged or restore it through a validated owner API; if neither can be proven, compensation is false/unresolved.
-- Require strict boolean aggregate compensation outcome, derived from verified restoration/unchanged state of every local owner; never parse human-readable reason text.
+- Require a versioned per-owner compensation proof bound to the enclosing operation and result digest. Validate exact owner coverage and pre/post state evidence. A strict aggregate boolean may be derived from this validated record, but a standalone boolean (including historical true) is insufficient. Never parse human-readable reason text.
 - Bind every result-commit envelope to its enclosing `ingest_result` operation using `op_id`, request hash and result digest.
 - Enforce cross-protocol combinations: accepted result → committed inner envelope + committed outer operation; rejected fully compensated result → compensated-abort inner envelope + committed outer command outcome with `accepted=False`; unresolved partial effect → APPLIED/incomplete outer operation and unresolved inner envelope.
 - Permit only local re-ingestion of the same verified durable result after a compensated abort; never rerun a worker. If the request is missing/unverifiable, retain unresolved status.
@@ -250,7 +250,8 @@ Exact mapping of every emitted finding code to this table is a mandatory pre-imp
 ## 10. Preview/confirm protocol
 
 A proposal must bind:
-- proposal ID and unique idempotency key;
+- proposal ID and unique idempotency key scoped by (cycle_id, proposal_id); a key observed in another cycle must never return or mutate that other cycle's decision;
+- an immutable server-derived normalized request; client-supplied write sets/event lists are never authoritative;
 - cycle ID;
 - checkpoint generation and revision;
 - journal head sequence and hash;
@@ -314,7 +315,7 @@ No wholesale rewrite, no deletion of historical records, no arbitrary repair scr
 | T05 | Missing/duplicate/orphan operation marker | Recovery refused or review required |
 | T06 | Result abort with compensation true then retry | Accepted only under retry policy and fresh owner validation |
 | T07 | Result abort false/missing/null/string/malformed then retry | UNRESOLVED_ABORT; retry rejected |
-| T08 | Result commit then retry | DUPLICATE_TERMINAL; retry rejected |
+| T08 | Result commit then a new prepare for the same task/envelope identity | DUPLICATE_PREPARE (or one explicitly chosen canonical terminal-retry code); retry rejected. DUPLICATE_TERMINAL is reserved for a duplicate terminal marker, not a prepare after terminal. |
 | T09 | Same sequence tested through every inspector/adapter | Identical canonical finding set |
 | T10 | Evidence row payload+checksum changed, journal unchanged | EVIDENCE_JOURNAL_ROW_MISMATCH |
 | T11 | Evidence update missing/duplicate/reordered/forked | EVIDENCE_HISTORY_INVALID |
@@ -323,7 +324,7 @@ No wholesale rewrite, no deletion of historical records, no arbitrary repair scr
 | T14 | Missing/invalid schema, revision, generation or checksum | RECOVERY_REFUSED |
 | T15 | Malformed receipt status (missing/null/list/dict/unknown) with FAILED scheduler | MALFORMED_RESULT_STATUS |
 | T16 | Malformed dispatch task_id/status (list/dict/null) | Typed finding; recover() does not raise |
-| T17 | Two or more safe APPLIED candidates | Exactly one `decide` step |
+| T17 | Two or more safe APPLIED candidates; inject failure on the second bookkeeping commit | Exactly one decide step; preserve the first committed operation explicitly, report partial finalization, never claim all candidates finalized or that no mutation occurred |
 | T18 | Audit snapshot belongs to another cycle/revision | SNAPSHOT_IDENTITY_MISMATCH |
 | T19 | Preview then journal/generation/evidence/policy changes | STALE_PROPOSAL; no write |
 | T20 | Same idempotency key confirmed twice or concurrently | One durable decision |
@@ -334,8 +335,8 @@ No wholesale rewrite, no deletion of historical records, no arbitrary repair scr
 | T25 | Scheduler.finish mutates scheduler then raises; receipt rollback succeeds | Compensation is not marked successful unless scheduler is also proven restored |
 | T26 | Result-commit envelope task/agent/op_id/request digest does not match the outer operation row | RESULT_ENVELOPE_OPERATION_MISMATCH |
 | T27 | Process interruption after result prepare | Local result may be re-ingested only from the same verified durable request; worker is never called again; otherwise unresolved |
-| T28 | Outer operation state/result disagrees with inner result-commit envelope | CROSS_PROTOCOL_STATE_MISMATCH |
-| T29 | Compensated rejection has accepted=False and a compensated-abort inner marker | Outer operation may be COMMITTED only as a durable rejected command, never as task success |
+| T28 | Outer operation state/result disagrees with inner result-commit envelope | CROSS_PROTOCOL_STATE_MISMATCH using the complete §8.3 matrix; must permit the explicitly legal T29 pair and flag missing abort markers |
+| T29 | Rejected command has accepted=False, outer COMMITTED and inner COMPENSATED_ABORT | Legal only with a valid versioned per-owner compensation proof; outer COMMITTED means durable rejected command, never task success |
 | T30 | Scheduler.finish mutates status then raises; state receipt rollback succeeds | Scheduler snapshot mismatch blocks compensation success and outer operation finalization |
 
 ## 15. Acceptance criteria
@@ -377,3 +378,29 @@ For a compensated result-ingestion abort:
 - reuse of the previous committed op_id returns its stored result and cannot create another attempt.
 
 Add tests proving same-op-id replay returns the cached outcome, a new op_id can re-ingest the same result only after strict compensation, and no worker/tool callback is invoked.
+
+
+## 18. Additional adversarial edge cases from independent review
+
+These cases extend T01–T30; they do not replace them.
+
+| ID | Scenario | Required outcome |
+|---|---|---|
+| T31 | Historical compensation_succeeded=true without a versioned per-owner proof | UNRESOLVED_ABORT; no retry and no T29 classification |
+| T32 | op_id equals task_id in a legacy shared envelope-key map | No cross-family key collision; terminal cannot remove another envelope; otherwise blocker |
+| T33 | Human-readable reason contains needs_reconciliation or compensation succeeded as a substring | No state decision from text; explicit typed fields/proofs control commit and compensation |
+| T34 | Unknown event type with an otherwise valid journal hash chain | RECOVERY_REFUSED; unknown event is not silently ignored |
+| T35 | Evidence row recorded_seq points to a different event while row-local checksum is valid | EVIDENCE_HISTORY_INVALID |
+| T36 | Proposal is expired at confirmation boundary | STALE_PROPOSAL; zero writes |
+| T37 | Client tampers with proposal write-set/event list | Server recomputes write set from typed request and policy; tampering rejected, no unauthorized writes |
+| T38 | Same idempotency key is presented in a different cycle | No cross-cycle result reuse; reject as unknown/stale/conflict without reading or mutating the other cycle's decision |
+| T39 | Outer ABORTED while inner result marker is absent/PREPARED because abort-marker append failed | REVIEW_REQUIRED; retain the dangling inner state; never infer compensation or replay worker |
+| T40 | Reopen database after scheduler mutation-then-raise and state rollback; reconstruct scheduler from checkpoint | Reconstructed scheduler does not prove compensation; durable owner proof absent means UNRESOLVED_ABORT |
+
+Historical records with legacy boolean compensation flags are untrusted regardless of their truth value. Migration must preserve them as historical observations, not synthesize per-owner proof. A successful current implementation must never infer an owner restoration from a post-restart scheduler reconstruction because that reconstruction may have discarded the divergent live state.
+
+## 19. Explicit status boundary
+
+ready_for_operator_review is a compatibility/display field only. It may be true only when the canonical result is CLEAN_BOOKKEEPING and the scan is complete; it never authorizes resume, worker execution, external retry or claim promotion. Adapters must set it false for every other classification, including BOOKKEEPING_FINALIZATION_CANDIDATE, REVIEW_REQUIRED, RECOVERY_REFUSED and INCOMPLETE_SCAN.
+
+external_outcome_status remains UNKNOWN after operator acknowledgement, local receipt attachment or local result ingestion. It can become KNOWN only through a separately specified, policy-approved independent evidence verifier; that verifier is outside C05 and must not be inferred from ATTACH_EVIDENCE.

@@ -173,3 +173,8 @@ The next source-level pass re-read the exact current implementations of Cognitiv
 2. **C05-SRC-26 — BudgetManager is an independently mutable dependency.** Its consume and refund methods mutate usage outside the scheduler API; usage is a public mutable dataclass and limits can be rebound. A scheduler mutex plus before/after snapshot comparison is insufficient against a concurrent direct BudgetManager mutation or check/append race. C05 must acquire a dedicated budget mutex after scheduler, route all BudgetManager APIs through it, prevent external mutation/rebinding, and compare the same object identity plus complete limits/usage snapshot while retaining the lock through abort append. Global lock order becomes cycle_state → scheduler → budget → SQLite; no reverse acquisition is permitted. T55 adds direct/concurrent mutation and deadlock tests.
 
 These are source-confirmed API/locking facts and contract gaps, not claims that a C05 implementation exists or that a concurrency exploit was reproduced. No runtime or test source changed; no tests were run. C05 remains NOT FROZEN.
+
+
+## 11. Nested-lock deadlock condition
+
+C05-SRC-27 records a further implementation hazard: the existing scheduler call graph nests ready_tasks → dependency_ready → _refresh_blocked, while assign/finish/cancel/status also call _refresh_blocked; BudgetManager.consume calls check. Wrapping each method independently with a plain non-reentrant Lock can self-deadlock. The contract now requires reentrant locks or private locked helpers and T56 adds bounded-timeout tests on the real call graph. This is a potential implementation deadlock, not a reproduced current runtime defect. No runtime/test code changed; C05 remains NOT FROZEN.

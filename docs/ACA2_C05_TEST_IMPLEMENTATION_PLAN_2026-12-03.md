@@ -7,7 +7,7 @@ Parent: [C05 Recovery Integrity Contract](ACA2_C05_RECOVERY_INTEGRITY_CONTRACT_2
 
 ## 1. Purpose
 
-Translate the 30-case C05 acceptance matrix into an implementation-ready pytest structure. This plan is intentionally separate from runtime implementation. It can be independently reviewed before code changes begin.
+Translate the 40-case C05 acceptance matrix into an implementation-ready pytest structure. This plan is intentionally separate from runtime implementation. It can be independently reviewed before code changes begin.
 
 Baseline: GitHub Actions run 3 passed **672 tests in 13.65s** on Python 3.12.16. Preserve that baseline and add the C05 tests; do not delete or weaken existing coverage.
 
@@ -86,14 +86,14 @@ Each case should assert the finding code, affected op_id, relevant sequence refe
 
 ### 5.2 Result commit — `test_result_commit_state_machine.py`
 
-- T06: strict compensated abort followed by a new local ingestion attempt with a new op_id and same verified result digest; accepted only if task/agent/state checks pass.
+- T06: a versioned per-owner compensation proof followed by a new local ingestion attempt with a new op_id and the same verified result digest; accepted only if every owner is covered and task/agent/state checks pass. A historical standalone boolean true must remain unresolved.
 - T07: compensation false/missing/null/string/list/dict followed by retry; expected UNRESOLVED_ABORT and retry refusal.
-- T08: commit then another prepare; expected DUPLICATE_TERMINAL.
+- T08: commit then a new prepare for the same task/envelope identity; expected DUPLICATE_PREPARE (or one explicitly selected canonical terminal-retry code). DUPLICATE_TERMINAL is for a duplicate terminal marker, not a prepare after terminal.
 - T09: run the same event sequence through every compatibility inspector; canonical findings must be identical.
-- T25/T30: monkeypatch scheduler.finish to call the real finish (mutating status/outcome) and then raise. State receipt rollback alone must not produce compensation success; outer operation remains unresolved.
+- T25/T30: monkeypatch scheduler.finish to call the real finish (mutating status/outcome) and then raise. Assert state receipt rollback alone is insufficient; then close and reopen the same SQLite database, reconstruct the scheduler from the checkpoint, and prove that reconstruction cannot retroactively establish compensation. Missing durable per-owner proof remains UNRESOLVED_ABORT.
 - T26: mismatched task_id, agent_id, op_id, request hash or result digest between inner envelope and outer operation; expected RESULT_ENVELOPE_OPERATION_MISMATCH.
-- T28: outer operation outcome and inner envelope disagree; expected CROSS_PROTOCOL_STATE_MISMATCH.
-- T29: accepted=False plus strict compensated-abort envelope may commit the outer command outcome, but must never classify the task as successful.
+- T28: enumerate every pair in the contract §8.3 cross-protocol matrix, including outer ABORTED + inner PREPARED/absent (lost abort marker). Assert the legal T29 pair is accepted and all unspecified pairs fail closed.
+- T29: accepted=False plus a valid versioned per-owner compensated-abort envelope may commit the outer command outcome, but must never classify the task as successful. A legacy boolean true is not sufficient.
 - Additional retry identity test: same old op_id returns cached outcome; new op_id is required for a new local ingestion attempt.
 
 ### 5.3 Evidence — `test_evidence_journal_integrity.py`
@@ -113,7 +113,7 @@ Each case should assert the finding code, affected op_id, relevant sequence refe
 
 - T15: receipt status missing, null, list, dict, non-string or unknown paired with FAILED scheduler; expected MALFORMED_RESULT_STATUS.
 - T16: dispatch task_id/status values list/dict/null; recover returns typed finding and does not raise.
-- T17: two or more safe APPLIED candidates; exactly one `decide` protocol step.
+- T17: two or more safe APPLIED candidates; inject failure on the second bookkeeping commit. Assert exactly one `decide` step, the first committed operation remains visible, the report describes partial finalization, and it does not claim all candidates finalized or zero mutations.
 - T18: state snapshot cycle ID/revision differs from requested candidate; expected SNAPSHOT_IDENTITY_MISMATCH.
 
 ### 5.6 Operator reconciliation — `test_reconciliation_proposals.py`
@@ -130,6 +130,23 @@ Each case should assert the finding code, affected op_id, relevant sequence refe
 ### 5.8 Boundedness
 
 - T24: exceed event/row/byte/time scan budget; return INCOMPLETE_SCAN with cursor and never CLEAN. Verify pagination cursor binds to the same journal head.
+
+
+
+### 5.9 Additional adversarial edge cases — T31–T40
+
+- T31: construct a historical result_commit_aborted marker with compensation_succeeded=true but no versioned per-owner record; after reopen, expect UNRESOLVED_ABORT and no retry/T29 acceptance.
+- T32: create operation and result-envelope identifiers where op_id equals task_id; assert separate key namespaces and that a terminal marker cannot pop or overwrite the unrelated envelope.
+- T33: inject reason strings containing needs_reconciliation and compensation succeeded without the corresponding typed state/proof; assert the string cannot alter commit or compensation decisions.
+- T34: append an unknown event type with a correctly recomputed valid hash chain; expect RECOVERY_REFUSED, not silent ignore.
+- T35: mutate evidence row recorded_seq to point to a different event while preserving its row-local payload checksum; expect EVIDENCE_HISTORY_INVALID.
+- T36: confirm exactly at/after proposal expiry; expect STALE_PROPOSAL and assert zero database writes.
+- T37: tamper with client-supplied proposal write-set/event list; assert server recomputes from stored typed request and policy, rejects tampering, and writes no unauthorized event.
+- T38: reuse an idempotency key in a different cycle; assert no cross-cycle decision is returned or mutated.
+- T39: inject failure while appending the inner abort marker so the outer operation becomes ABORTED while inner state remains PREPARED/absent; expect REVIEW_REQUIRED and no compensation inference/replay.
+- T40: part of T25/T30's crash fixture: after scheduler mutation-then-raise and state rollback, close/reopen SQLite and reconstruct scheduler; assert reconstructed state is not accepted as per-owner compensation proof.
+
+Every test uses a real temporary SQLite file, closes/reopens where indicated, and asserts no worker/tool/network callback. T25/T30 and T40 must not use a FakeStore for the recovery decision.
 
 ## 6. Test implementation order
 
@@ -158,4 +175,4 @@ DeepSeek's future task is to adversarially review this test implementation plan 
 
 ## 9. Status boundary
 
-No test code for these 30 C05 contract cases has been written. The current 672-test suite is a baseline only. C05 implementation remains blocked on independent review and contract freeze.
+No test code for these 40 C05 contract cases has been written. The current 672-test suite is a baseline only. C05 implementation remains blocked on independent review and contract freeze.

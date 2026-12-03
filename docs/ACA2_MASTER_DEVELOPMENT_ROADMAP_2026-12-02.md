@@ -539,3 +539,8 @@ C05-SRC-27 records nested method calls that can self-deadlock if each API is wra
 ### C05 scheduler configuration boundary — T57 (2026-12-03)
 
 C05-SRC-28 records that AgentScheduler.max_parallel and .budget are public, directly rebindable configuration attributes. C05 now requires immutable/read-only configuration for the duration of a compensation lease or lock-aware reconfiguration unavailable during that lease. T57 verifies direct assignment/rebinding refusal, stable BudgetManager identity and task_specs_digest. Documentation only; no runtime/test source changed.
+
+
+### C05 outer operation lock lease and TOCTOU boundary — T58/T59 (2026-12-03)
+
+Source trace confirms `CycleRuntime._run()` writes outer `operation_prepared` before invoking the ingestion mutation callback, while `ingest_agent_result()` writes its inner prepare and mutates state/scheduler. C05 owner locks must therefore be acquired before `_run()` and held through inner markers, outer apply, checkpoint persistence and outer terminal marker. All preconditions must be revalidated from locked snapshots; pre-lock checks are advisory only. T58/T59 cover ordering and stale-input race refusal. Documentation only; C05 remains NOT FROZEN.

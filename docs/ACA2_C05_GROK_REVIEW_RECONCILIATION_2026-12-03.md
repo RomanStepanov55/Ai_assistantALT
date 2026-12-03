@@ -198,3 +198,8 @@ These are source-confirmed integration facts and design gaps; no runtime code wa
 ## 14. One-time budget binding compatibility
 
 C05-SRC-31 notes that `CycleRuntime.__init__()` currently assigns `scheduler.budget = budget` when the scheduler has no budget. Therefore C05 cannot simply make the attribute read-only without preserving this supported initialization path. The contract now specifies a lock-protected `bind_budget_once()` allowed only before task registration/runtime use, followed by a read-only reference; CycleRuntime must call this method. T60 tests successful initial binding and all later rebind refusals. No runtime source changed; C05 remains NOT FROZEN.
+
+
+## 15. Full runtime call graph under the owner lease
+
+C05-SRC-32 adds a nested-lock condition beyond individual scheduler/budget methods: CycleRuntime.cycle_id, `_run()` and `_persist_snapshot()` call state snapshot/revision, scheduler configuration/snapshot and BudgetManager.snapshot while the outer owner lease is held. T56 now requires a full `CycleRuntime.ingest_result()` success and compensation path under bounded timeouts. This remains a potential implementation deadlock, not a reproduced current defect. No runtime/test source changed.

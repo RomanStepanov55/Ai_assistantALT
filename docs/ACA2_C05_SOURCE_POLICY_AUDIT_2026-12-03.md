@@ -210,3 +210,18 @@ The two protocols are consequently not explicitly cross-bound. A canonical verif
 When ingestion is rejected but the receipt rollback succeeds, the inner result-commit envelope is ABORTED while the outer `_run()` can still commit its operation row: the returned payload has `accepted=False` but `needs_reconciliation=False`, so `commit_if` permits the outer operation to become COMMITTED. This can be a valid completed/rejected command, but the current independent inspectors do not bind the two protocols or validate their expected combination.
 
 **Required policy:** define COMMITTED as “the command outcome and local bookkeeping are durably recorded,” not synonymous with business/task success. Bind outer op_id, request hash and result digest to the inner envelope. Enforce a cross-protocol matrix: accepted result requires a committed result envelope; rejected-but-fully-compensated result may have a compensated-abort envelope and a committed outer command record; unresolved partial effect must remain APPLIED/incomplete and cannot be marked committed. Any mismatched combination is a blocker.
+
+
+### C05-SRC-18 — scheduler partial mutation can be hidden by receipt rollback and checkpoint reconstruction
+
+The source path creates a cross-owner failure window:
+
+1. `AgentScheduler.finish()` changes the task status and outcome before it calls `_refresh_blocked()`.
+2. If `finish()` raises after that mutation, `ingest_agent_result()` rolls back only the cycle-state receipt/dispatch fields. It does not restore or compare the scheduler snapshot.
+3. The current compensation reason can still say receipt compensation succeeded, and the marker can therefore carry `compensation_succeeded=True`.
+4. `CycleRuntime._persist_snapshot()` persists scheduler `max_parallel`, but reconstructs scheduler task state from the cycle checkpoint's dispatch records; it does not persist the live scheduler snapshot as an independent owner record.
+5. The outer `_run()` can commit the rejected command when `needs_reconciliation=False`.
+
+Thus a scheduler mutation that occurred before an exception can be absent from the durable checkpoint after the cycle-state receipt is rolled back. The normal direct compensation test monkeypatches `finish()` to raise before mutation, so it does not cover this ordering. This is a source-level failure window; it has not been executed against a local checkout in this pass.
+
+**Required policy:** capture the scheduler snapshot before finish. After any exception, prove that the scheduler is byte-for-byte/logically unchanged or explicitly restore it through a validated, bounded owner API. If it differs or cannot be read/restored, aggregate compensation is false and the outer operation remains unresolved/APPLIED. Never let a state-only rollback produce a compensated-abort marker.

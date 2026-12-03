@@ -150,7 +150,9 @@ APPLIED must never be converted to ABORTED because owners may already hold the e
 | PREPARED | result_commit_aborted with false/missing/null/string/malformed flag | UNRESOLVED_ABORT | No retry; manual review |
 | COMMITTED | any later prepare | invalid | Terminal |
 
-A compensation flag proves only the local rollback path reported success. It does not prove external work did not occur. For that reason a compensated abort may permit a new local attempt only if the task remains eligible and all state/scheduler checks pass; it never erases uncertainty about an external side effect.
+A compensation flag proves only that every local owner touched by result ingestion has been verified restored to its pre-operation state. The current implementation restores cycle state but does not restore or compare the scheduler after a failing finish call; it therefore cannot safely emit aggregate compensation success when scheduler state may have changed. The flag must be derived from explicit per-owner outcomes, never from matching a word in a reason string. It does not prove external work did not occur.
+
+A retry after a validated compensated abort means only local re-ingestion of the same durable validated result request. It must never rerun the worker or any external action. The enclosing `ingest_result` operation row already stores the full result request; the result-commit envelope must be linked to that operation via `op_id` and canonical request/result digest. If the durable result cannot be recovered and verified, the case remains unresolved and no worker replay is allowed.
 
 ### 7.3 Evidence history
 
@@ -189,8 +191,10 @@ For every operation row:
 ### 8.3 Result-commit validator
 
 - One shared pure state-machine validator used by RecoveryManager adapter, CycleRuntime adapter, journal_integrity, journal_commit_inspector and RecoveryAudit.
-- Require strict boolean compensation flag on abort.
-- Permit retry only after a validated compensated abort; reject retry after commit; unresolved abort remains open for review.
+- Require strict boolean aggregate compensation outcome, derived from verified restoration/unchanged state of every local owner; never parse human-readable reason text.
+- Bind every result-commit envelope to its enclosing `ingest_result` operation using `op_id`, request hash and result digest.
+- Permit only local re-ingestion of the same verified durable result after a compensated abort; never rerun a worker. If the request is missing/unverifiable, retain unresolved status.
+- Reject retry after commit; unresolved abort remains open for review.
 - Validate task_id/agent_id identity consistency across all markers.
 - Validate committed scheduler status vocabulary but do not infer claim truth from it.
 
@@ -321,6 +325,9 @@ No wholesale rewrite, no deletion of historical records, no arbitrary repair scr
 | T22 | Recovery called repeatedly | No external worker/tool/network call and no duplicate logical effect |
 | T23 | Result receipt says success but claims have no supporting evidence | Execution bookkeeping may be recorded; claims remain unverified |
 | T24 | Scan exceeds limits | INCOMPLETE_SCAN; never CLEAN |
+| T25 | Scheduler.finish mutates scheduler then raises; receipt rollback succeeds | Compensation is not marked successful unless scheduler is also proven restored |
+| T26 | Result-commit envelope task/agent/op_id/request digest does not match the outer operation row | RESULT_ENVELOPE_OPERATION_MISMATCH |
+| T27 | Process interruption after result prepare | Local result may be re-ingested only from the same verified durable request; worker is never called again; otherwise unresolved |
 
 ## 15. Acceptance criteria
 

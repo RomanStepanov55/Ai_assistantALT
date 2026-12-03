@@ -10,7 +10,7 @@ Reviewed target reported by reviewer: `d3fb855910cfc1da80188ae08186e8c3f0504ca3`
 
 Grok returned **ACCEPT WITH CONDITIONS**. The report states that the review targeted `brain-v2`, that runtime and tests were unchanged relative to the cited baseline snapshot, and that pytest was not run by the reviewer. The reported 672-pass result is therefore GitHub Actions evidence cited by the packet, not a local test execution by Grok.
 
-The review accepts the trust-boundary direction and confirms most source findings, while identifying contract contradictions and missing adversarial cases. This reconciliation accepts the conditions as blocking requirements. It does not claim that every reported source scenario was independently reproduced in this pass.
+The review accepts the trust-boundary direction and confirms most source findings, while identifying contract contradictions and missing adversarial cases. This reconciliation treats all seven follow-up conditions as blocking until the corrected contract/test plan is independently reviewed. It does not claim that every reported source scenario was independently reproduced in this pass.
 
 ## 2. Blocking contract corrections
 
@@ -69,7 +69,7 @@ No potential risk is promoted to a reproduced defect merely because the contract
 C05 remains **design-only**. Do not modify runtime or test code until:
 - the contract has no unresolved contradiction;
 - the finding-code-to-resolution map is complete;
-- all 48 cases have a concrete fixture and expected fail-closed result;
+- all 48 cases have a concrete fixture, exact oracle, concrete test-file ownership and expected fail-closed result;
 - independent review has assessed the corrected contract/test plan;
 - the owner approves any genuinely ambiguous policy decision.
 

@@ -209,3 +209,8 @@ C05-SRC-29/30 require special attention. In current source, `CycleRuntime._run()
 ## 17. Eighth source condition — preserve one-time runtime budget injection
 
 C05-SRC-31: `CycleRuntime.__init__()` currently assigns `scheduler.budget = budget` when the scheduler has no budget. Verify the proposed read-only scheduler budget reference preserves this initialization path through a one-time `bind_budget_once()` API, called under scheduler lock before task registration/runtime use, and rejects all later replacement. Verify T60 covers both compatibility and post-initialization immutability. Do not recommend a fix that breaks the existing runtime constructor contract.
+
+
+## 18. Ninth source condition — runtime API re-entry under the lease
+
+C05-SRC-32: the outer owner lease is held while `CycleRuntime._run()` and `_persist_snapshot()` call state snapshot/revision, scheduler snapshot/configuration and BudgetManager.snapshot APIs. Verify the reentrant-lock/private-locked-helper requirement covers these runtime call paths, and T56 executes full CycleRuntime success and compensation paths under bounded timeouts. Isolated method tests are insufficient. No mutex implementation exists yet; do not describe this as a reproduced current deadlock.

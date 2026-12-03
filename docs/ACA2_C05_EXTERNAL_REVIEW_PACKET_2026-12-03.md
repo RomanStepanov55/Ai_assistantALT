@@ -231,3 +231,8 @@ Review T62 in the contract and implementation plan. The test must use two real p
 ### T62 lease lifecycle and same-process duplicate condition
 
 The lease must be acquired during CycleRuntime construction before scheduler budget binding or any owner/SQLite mutation and held until explicit idempotent close()/context-manager exit; close permanently disables mutation. A process-local registry must reject duplicate runtime objects in the same process in addition to the cross-process OS lock. Process termination releases the OS lock. A successor must recover/reconcile an existing durable checkpoint before mutation. Test both duplicate same-process construction and separate-process exclusion; do not rely on GC finalizers, PID text or deleting lock files.
+
+
+### T62 lease lifecycle correction (2026-12-03)
+
+The contract now matches the source audit and implementation plan: acquire the runtime-lifetime lease during CycleRuntime construction before budget binding or any owner/SQLite mutation; hold until explicit idempotent close()/context-manager exit; permanently disable mutation after close; combine a real OS-level cross-process lock with a process-local duplicate-runtime registry; canonicalize database path plus cycle identity; treat PID/file metadata as non-authoritative; fail closed on unsupported or uncertain locking; and require successful recovery before a successor mutates. T62 must test same-process duplicates, separate-process exclusion, process-death release, alias identity, recovery gate and closed-runtime behavior. This is a specification clarification only; runtime/tests remain unchanged and C05 is NOT FROZEN pending independent review.

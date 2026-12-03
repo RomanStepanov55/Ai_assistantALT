@@ -464,3 +464,58 @@ The legacy RecoveryManager source confirms that only state_patch, steps_updated,
 This supports the no-external-replay invariant for the inspected legacy recovery implementation. It does not make the legacy manager the preferred long-term authority: its operation/evidence marker interpretation is still weaker than the integrity checks required by C05, and the complete repository-wide callsite inventory remains outstanding.
 
 Audit status: source-level confirmation only; no runtime behavior was changed and no tests were run by this audit pass.
+
+
+## 3N. Recovery entry points and result-commit validators still disagree on abort semantics
+
+A fresh source read of the current branch confirms the split is active in code:
+
+- `RecoveryManager.recover()` consumes result-commit markers as an envelope. It opens on `result_commit_prepared` and removes the task from `open_operations` on either `result_commit_committed` or `result_commit_aborted`. It validates the task ID but does not require `compensation_succeeded is True` for an abort.
+- `journal_integrity._envelope_issues()` likewise treats every abort as a closed attempt. It deliberately permits a new prepare after an abort.
+- `journal_commit_inspector.inspect_journal_result_commits()` adds every terminal marker, including abort, to a permanent `terminal` set. A later prepare for that task is therefore rejected, even when the preceding abort says compensation succeeded.
+- Both inspectors currently validate marker sequence/shape but do not validate the compensation flag. The existing retry-after-abort test exercises `verify_operation_journal()`, not parity with `inspect_journal_result_commits()` or `RecoveryManager`.
+
+This is a confirmed cross-module policy disagreement and a confirmed omission of the explicit compensation outcome from downstream classification. It does not prove that the composed audit always returns clean for every failed-compensation fixture; state/scheduler consistency can independently detect some mismatches. The missing coverage is a structurally matching state/scheduler snapshot paired with a false, missing, or malformed compensation flag.
+
+**C05 requirement:** define one shared result-commit transition validator. Only strict boolean `compensation_succeeded is True` may close an aborted attempt as compensated and permit a retry under policy. False, missing, null, string, or other malformed values must remain unresolved. A committed result remains terminal and cannot be retried. All readers/auditors must consume the same validator and return equivalent findings.
+
+## 3O. Operation journal verifier does not bind operation request identity or marker payload identity to the row
+
+The current `verify_operation_journal()` rebuilds marker positions by operation ID and compares required marker sequence numbers against the operation row. It does not:
+
+- recompute `LocalEventStore.request_hash(op["kind"], op["request"])` and compare it with `op["request_hash"]`;
+- compare the `kind` and `request_hash` in the `operation_prepared` event payload with the operation row;
+- compare the `kind` in applied/committed/aborted event payloads with the row's kind;
+- strictly validate the serialized request/result field types before using them in classification.
+
+The event hash chain authenticates event contents, but does not by itself bind independently mutable operation-table fields to those contents. This is a source-level integrity gap, not a tampering experiment performed in this pass.
+
+**C05 requirement:** verify canonical request hash and every operation marker's op_id/kind/request_hash relationship against the row; reject malformed row types and mismatched marker payloads with typed findings. Add table-only mutation tests that leave the event journal unchanged.
+
+## 3P. The read-only RecoveryAudit still defaults to the legacy replay reader and does not compose operation/evidence integrity verification
+
+The current `recovery_audit.audit_recovery_path()` selects `RecoveryManager()` by default, then calls `inspect_journal_result_commits()` and cycle snapshot integrity/reconciliation. It does not call `verify_operation_journal()`, inspect the `operations` table, or reconcile `evidence_records` with `evidence_recorded/evidence_updated` journal history.
+
+The existing `tests/test_recovery_audit.py` fake store exposes only `verify`, `load_checkpoint`, and `events`; its fake manager returns a synthetic clean candidate. Thus those tests verify composition shape and input immutability, not the operation/evidence table integrity boundary.
+
+**C05 requirement:** RecoveryAudit must compose the single canonical integrity verifier and fail closed if any required store capability or report is missing, malformed, incomplete, or inconsistent. Tests must use a real temporary LocalEventStore for at least one clean path and one table/journal mismatch per durable record family.
+
+## 3Q. Evidence writes are transactionally paired, but reads only verify row-local checksum
+
+The current `_append_evidence_tx()` writes `evidence_recorded` / `evidence_updated` markers and the corresponding `evidence_records` row in the same SQLite transaction. This is a positive write-path guarantee. However, `load_evidence()` validates strict JSON, row identity, and the checksum stored beside that row; it does not replay the journal's initial checksum and ordered update chain or compare the final journal checksum/status with the row.
+
+Therefore the existing row-local check does not detect a coordinated table-only change to both payload and checksum while the journal remains unchanged. This is a source-level finding, not an executed mutation test.
+
+**C05 requirement:** implement one read-only evidence journal verifier: exactly one initial `evidence_recorded` marker per row, validate its checksum and sequence; apply ordered `evidence_updated` markers with matching `previous_checksum`, `checksum`, and status transition; compare final checksum/status with the row. Reject missing, duplicate, orphan, reordered, malformed, and forked histories.
+
+## 3R. Recovery protocol emits duplicate terminal decision steps with multiple safe finalization candidates
+
+The current `CycleRuntime.recover()` appends a `decide/FINALIZED` step inside the loop over finalization candidates. With more than one candidate it can emit multiple `decide` entries, while `recovery_protocol.STEPS` and its documentation require each step name exactly once. Existing protocol tests cover clean recovery and one finalization candidate, not multiple candidates.
+
+**C05 requirement:** collect all bookkeeping finalization outcomes, then emit exactly one terminal decision step with an aggregate verdict. Add a two-or-more-candidate regression test.
+
+## 3S. C00 recovery/persistence audit disposition
+
+The source pass now covers the operation/evidence/checkpoint write boundaries, both checkpoint readers, both recovery implementations, the integrated RecoveryAudit, operation-journal verification, result-commit inspectors, evidence loading, and the relevant test fixtures. Confirmed positives: SQLite transaction pairing for operation/evidence/checkpoint writes; WAL with `synchronous=FULL`; explicit refusal of unknown replay event types; legacy recovery's explicit local-state replay allowlist; current runtime recovery does not invoke workers or external tools.
+
+C00 remains **PARTIAL** rather than closed: repository-wide callsite inventory and a reproducible test run are still not established in this session. No runtime source or tests changed in this audit pass. All newly listed defects are source-level findings, not reproduced runtime exploits.

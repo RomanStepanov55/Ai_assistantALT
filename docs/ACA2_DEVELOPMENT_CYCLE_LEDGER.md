@@ -727,3 +727,8 @@ Clarified that result_commit_prepared persists each full canonical before-snapsh
 ### 2026-12-03 — scheduler proof binds task graph and budget boundary
 
 Expanded the proposed scheduler compensation snapshot with task_specs_digest over immutable TaskSpec fields. The ingest_result path must leave the referenced BudgetManager unchanged; any future budget mutation requires a separately owned proof. T49 now covers task-spec identity and the unchanged budget boundary. Documentation-only; no runtime/test code changed.
+
+
+### 2026-12-03 — C05-SRC-24 recorded in source audit
+
+Added C05-SRC-24 to the C05 source/policy audit: AgentScheduler.snapshot()/restore_from_snapshot() omit/lose monotonic allocator state after release of the highest assignment ID. The issue is recorded as a source-level state-coverage gap/potential future-behavior regression; no runtime reproduction or test execution is claimed. C05 contract/T49 now require a versioned full compensation snapshot with task-spec fingerprint, assignment IDs, counter and configuration guard.

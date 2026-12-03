@@ -27,7 +27,7 @@ The review accepts the trust-boundary direction and confirms most source finding
 
 ## 3. Additional test cases
 
-The acceptance matrix is extended from T01–T30 to T01–T40. New cases cover:
+The acceptance matrix is extended from T01–T30 to T01–T41. New cases cover:
 - T31 historical boolean-only compensation marker;
 - T32 op_id/task_id key collision across envelope families;
 - T33 reason-string substring spoofing for needs_reconciliation/compensation;
@@ -37,7 +37,7 @@ The acceptance matrix is extended from T01–T30 to T01–T40. New cases cover:
 - T37 client write-set tampering;
 - T38 idempotency-key reuse across cycles;
 - T39 outer ABORTED with absent/PREPARED inner marker after abort-marker append failure;
-- T40 close/reopen and scheduler reconstruction after mutation-then-raise, proving reconstruction is not compensation evidence.
+- T40 close/reopen and scheduler reconstruction after mutation-then-raise, proving reconstruction is not compensation evidence; T41 distinguishes duplicate terminal markers from terminal-without-prepare and requires consistent inspector codes.
 
 T25/T30 must also include database reopen and reconstruction. The test implementation plan requires real temporary SQLite for persistence/recovery claims and zero worker/tool/network callbacks.
 
@@ -48,7 +48,7 @@ Grok's source classifications are accepted as the current independent review rec
 - SRC-14 was classified as not a defect;
 - SRC-15's compensation predicate was confirmed, while the specific post-mutation scheduler-terminal outcome remains a potential risk without injected failure after the mutation point;
 - SRC-18 was classified as structurally confirmed, while a false CLEAN after restart remains an unproven end-to-end risk;
-- SRC-19 is a contract correction (historical boolean is not per-owner proof), while SRC-20–22 are additional source-level findings recorded during reconciliation.
+- SRC-19 is a contract correction (historical boolean is not per-owner proof), while SRC-20–23 are additional source-level findings recorded during reconciliation, including reason-string finalization parsing, shared legacy envelope-key namespace, unknown event types under a valid hash chain, and the unreachable duplicate-terminal classification branch.
 
 No potential risk is promoted to a reproduced defect merely because the contract adds a test. No test is described as passing until implemented and run. The existing 672-test suite remains a baseline, not coverage of C05 T01–T40.
 

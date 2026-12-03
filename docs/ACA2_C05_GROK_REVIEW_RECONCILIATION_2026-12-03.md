@@ -64,6 +64,27 @@ No potential risk is promoted to a reproduced defect merely because the contract
 7. Perform a second source-level pass over SRC-15–18 and the legacy shared-key collision before implementation.
 8. Update the external review packet to the exact final commit SHA after all documentation writes.
 
+
+
+## 7. Third Grok review — six remaining contract conditions
+
+Grok re-reviewed commit `3cd6ded27636e02cb909cca99dc11bb37f266cec`. It returned **ACCEPT WITH CONDITIONS**. The reviewer reports that six of the previous seven conditions are substantively closed, but identified six remaining specification gaps. No tests were run in that review; the review states that changes after `5c79238` were documentation-only.
+
+| New condition | Contract correction | Test coverage |
+|---|---|---|
+| Compensation proof could be self-certified in the abort marker | Prepare marker now fixes validator-computed live owner baselines before mutation. Abort cannot introduce its own baseline or supply its own after digest. Validator recomputes after digest from the named live owner API under owner locks and the same `BEGIN IMMEDIATE` transaction. Reopen/reconstruction cannot create proof. Revision delta is explicitly typed: 0 if unchanged, +2 for one mutation plus one rollback write | T42 strengthened; T49 added |
+| `ATTACH_EVIDENCE` retained an `unless` escape to KNOWN | Removed the exception. C05 always leaves `external_outcome_status=UNKNOWN`; independent verification is outside C05 and outside this action | T45 remains exact |
+| `IN_PROGRESS` could be omitted from cycle aggregate | Added cycle-level aggregate predicate: every operation must be in an explicitly clean terminal state; any open, review, refusal, finalization candidate, unresolved abort, incomplete scan or partial batch blocks CLEAN | T50 added; T17 strengthened |
+| Finalizer required `accepted is True` for all kinds | Strict True is required only for `ingest_result`; non-ingest operations require the field to be absent, and absence is normal | T51 added |
+| Finding-code map had conflicting defaults/classes | Removed `STOP_AND_REVIEW`; unknown codes default only to `RECOVERY_REFUSED`. `CROSS_PROTOCOL_STATE_MISMATCH` is refusal-only; incomplete pairs use separate review-only codes | T52 added |
+| Expiry clock and type were ambiguous | One SQLite timestamp per confirm transaction: `CAST(strftime('%s','now') AS INTEGER)`; expiry is strict non-bool integer UTC epoch seconds; equality is stale | T53 added |
+
+The contract and test plan are updated through T53. This is a document-level reconciliation only: no runtime or test implementation has changed, and no test result is claimed.
+
+## 8. Current implementation gate
+
+C05 remains **not frozen** pending another independent review of the revised contract and T01–T53 plan. In particular, the implementation must not start until the reviewer confirms that the prepare-time baseline is actually bound to the exact live owner snapshots and that the transaction/owner-lock ordering is implementable without a hidden race. The current source still does not implement these proposed proof APIs. `main` remains untouched.
+
 ## 6. Implementation gate
 
 C05 remains **design-only**. Do not modify runtime or test code until:

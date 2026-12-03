@@ -566,3 +566,10 @@ Inspected the current `brain-v2` implementations of `RecoveryManager`, `CycleRun
 New report sections 3N–3R document: compensation/abort policy disagreement; operation request identity not bound to journal markers; RecoveryAudit omission of operation/evidence verifiers; evidence row/journal history not cross-validated; duplicate terminal protocol decision steps for multiple finalization candidates. Positive findings include atomic transaction pairing on writes and no external work replay in the inspected recovery readers.
 
 C00 remains PARTIAL. No runtime source or test code changed; no tests run by ChatGPT.
+
+
+### 2026-12-03 — static caller inventory completed
+
+Scanned all 157 Python files on `brain-v2` (84 production/source files, 73 test files) for recovery/checkpoint/evidence entry-point symbols. Production references are limited to CycleRuntime, RecoveryManager, RecoveryAudit, LocalEventStore, journal integrity and runtime reconciliation modules; no other production Python file matched the audited symbol set. Terminal/Pult live entrypoints were included and do not instantiate either recovery service.
+
+The recovery source packet was added for external review. C00 remains PARTIAL / TEST BASELINE BLOCKED because no reproducible test suite run was performed by ChatGPT. No runtime/test source changed.

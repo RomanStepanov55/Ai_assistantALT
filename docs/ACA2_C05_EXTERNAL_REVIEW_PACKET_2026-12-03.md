@@ -7,9 +7,9 @@
 - Public repository: https://github.com/RomanStepanov55/Ai_assistantALT
 - Default branch: `main`
 - **Review branch: `brain-v2`**
-- Review revision: `c034201270e3eb1d04bdb5fd84b1a44a8d13ceab`
+- Review revision: `33298edebbd4d3a48976a9475c3d54c8ec31e750` (current branch HEAD at packet refresh)
 - Branch tree: https://github.com/RomanStepanov55/Ai_assistantALT/tree/brain-v2
-- Commit: https://github.com/RomanStepanov55/Ai_assistantALT/commit/1f90939f5bc9920785b7cf80782d79357be8eb76
+- Commit: https://github.com/RomanStepanov55/Ai_assistantALT/commit/33298edebbd4d3a48976a9475c3d54c8ec31e750
 
 A search limited to `main` is the wrong target. Open the branch-specific links in this packet. The repository is public; no connected-account access is required.
 
@@ -63,7 +63,7 @@ The current full suite passed on the same runtime/test snapshot: [GitHub Actions
 6. Are there malformed data paths that still escape as exceptions or are coerced into ordinary FAILED status?
 7. Are the preview/confirm transaction, stale-proposal binding, idempotency and concurrency rules sufficient?
 8. Are any policy mappings too permissive or internally contradictory?
-9. Are there missing adversarial tests beyond the 29 cases in the current contract?
+9. Are there missing adversarial tests beyond the 40 cases in the current contract?
 10. Which claims are confirmed source defects, test gaps, potential risks, or not defects?
 
 ## 6. Required output format
@@ -91,7 +91,7 @@ Finish with one verdict: ACCEPT, ACCEPT WITH CONDITIONS, or REJECT. Do not write
 
 ## 8. Latest C05 audit refinement
 
-The current C05 source audit and contract include findings C05-SRC-15–18 and a 30-case test matrix. In particular:
+The current C05 source audit and contract include findings C05-SRC-15–19 and a 40-case test matrix. In particular:
 - scheduler finish can mutate before an exception; receipt-only rollback is not aggregate compensation;
 - scheduler task state is reconstructed from dispatch records, so an unverified partial scheduler mutation can be lost from the durable checkpoint;
 - result-commit envelopes must link to the outer `ingest_result` operation via op_id/request/result digests;
@@ -113,9 +113,20 @@ The latest contract explicitly states:
 
 ## 10. C05 test implementation plan
 
-[Open the C05 adversarial test implementation plan](ACA2_C05_TEST_IMPLEMENTATION_PLAN_2026-12-03.md). It maps the contract's 30 cases to proposed pytest modules, fixtures, raw-database mutation tests, crash/multiprocess scenarios and existing test modules to extend. This plan is not implemented; the existing 672-test suite is only the baseline.
+[Open the C05 adversarial test implementation plan](ACA2_C05_TEST_IMPLEMENTATION_PLAN_2026-12-03.md). It maps the contract's 40 cases to proposed pytest modules, fixtures, raw-database mutation tests, crash/multiprocess scenarios and existing test modules to extend. This plan is not implemented; the existing 672-test suite is only the baseline.
 
 
 ## 11. Second CI confirmation
 
 The full suite also passed after the C05 audit/contract updates: [GitHub Actions run 38](https://github.com/RomanStepanov55/Ai_assistantALT/actions/runs/47072915415), commit `89f6827850257126df70198dc23653c424427c68`, **672 passed in 8.09s**. No runtime or test files changed after this passing run; subsequent changes were docs/packet updates.
+
+
+## 12. Independent review result and reconciliation
+
+Grok's branch-specific review returned **ACCEPT WITH CONDITIONS**. The report did not run pytest; the 672-pass result remains the GitHub Actions run cited above, not a local test execution by the reviewer.
+
+Read the reconciliation: [C05 Grok Review Reconciliation](ACA2_C05_GROK_REVIEW_RECONCILIATION_2026-12-03.md).
+
+The corrected contract now rejects historical standalone boolean compensation flags, requires versioned per-owner proof, specifies the outer/inner protocol matrix, hardens transactional proposal confirmation, prevents operator acknowledgement from asserting external truth, and expands the matrix to T01–T40. C05 remains design-only and is not frozen. No runtime or C05 test code has changed.
+
+The current review target is this exact branch HEAD. If any later commit is pushed, reviewers must refresh the branch HEAD and compare the relevant runtime/test files before issuing a final verdict.

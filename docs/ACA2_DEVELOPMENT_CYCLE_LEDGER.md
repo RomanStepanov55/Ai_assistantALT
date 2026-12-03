@@ -732,3 +732,8 @@ Expanded the proposed scheduler compensation snapshot with task_specs_digest ove
 ### 2026-12-03 — C05-SRC-24 recorded in source audit
 
 Added C05-SRC-24 to the C05 source/policy audit: AgentScheduler.snapshot()/restore_from_snapshot() omit/lose monotonic allocator state after release of the highest assignment ID. The issue is recorded as a source-level state-coverage gap/potential future-behavior regression; no runtime reproduction or test execution is claimed. C05 contract/T49 now require a versioned full compensation snapshot with task-spec fingerprint, assignment IDs, counter and configuration guard.
+
+
+### 2026-12-03 — C05-SRC-25/26 owner-lock closure
+
+A fifth source pass re-read CognitiveStateManager, AgentScheduler, BudgetManager and result ingestion. C05-SRC-25 records that all five CognitiveStateManager mutators and its status/revision/checkpoint/snapshot reads must share one cycle_state mutex; update_state-only locking would permit unreceipted concurrent changes. C05-SRC-26 records that BudgetManager is independently mutable through consume/refund, while usage is publicly mutable and limits can be rebound. Scheduler locking and a final snapshot comparison alone do not close this race. The contract now requires a dedicated budget lock, API encapsulation, stable object identity and full snapshot equality, with global lock order cycle_state → scheduler → budget → SQLite. T54/T55 add concurrency, bypass and deadlock tests. Docs only; no runtime/test source changed; no tests run; C05 remains NOT FROZEN.

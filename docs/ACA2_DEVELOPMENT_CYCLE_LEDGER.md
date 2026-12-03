@@ -690,3 +690,8 @@ Separated malformed proof schema from missing/unverifiable compensation evidence
 ### 2026-12-03 — final C05 policy-map wording cleanup
 
 Removed the obsolete secondary fallback-code label from contract and test-plan wording. The only unknown/unregistered-code default is RECOVERY_REFUSED; T52 tests this rule. Exact T28 cross-protocol codes and T42 compensation-proof failure classes remain disjoint. Documentation-only; no runtime/test changes and no tests run.
+
+
+### 2026-12-03 — C05 T01–T53 matrix/plan parity
+
+A document-level ID audit found T27 missing from the detailed test plan and T49–T53 missing from the contract's formal matrix. Added T27's process-interruption-after-prepare fixture and copied T49–T53 into contract §18. Re-scanned both documents: all IDs T01–T53 are present in each. This checks documentation completeness only; no tests were executed and no runtime/test source changed.

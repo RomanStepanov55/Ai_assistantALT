@@ -110,3 +110,8 @@ A final map/test cross-check separated malformed proof schema from missing or un
 ### Acceptance-matrix completeness correction — T27 and T49–T53
 
 A final ID-set audit found that T27 was present in the contract but omitted from the detailed test plan, and T49–T53 were in the plan but not yet copied into the contract's formal acceptance matrix. Both documents are now synchronized: the detailed plan includes the durable-prepare crash/reopen T27 fixture, and contract §18 includes T49–T53. Automated document-level ID scan confirms every ID T01–T53 is present in both contract and test plan. This is a documentation consistency check only, not a test execution.
+
+
+### Final proof-classification parity check
+
+Aligned T42 prose with the closed finding map: malformed proof schema (including invalid snapshot source or typed revision transition) is RECOVERY_REFUSED; absent/unverifiable baseline or live compensation evidence (including false restoration, producer-supplied after digest, digest mismatch, unavailable live API or reconstructed snapshot) is UNRESOLVED_ABORT / REVIEW_REQUIRED. Contract §18 and test plan §5.9 now use the same split.

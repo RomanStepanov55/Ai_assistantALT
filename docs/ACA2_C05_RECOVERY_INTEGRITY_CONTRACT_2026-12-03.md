@@ -204,17 +204,29 @@ For every operation row:
 |---|---|---|---|
 | PREPARED | absent | IN_PROGRESS | Outer request durable; inner protocol not yet opened |
 | PREPARED | PREPARED | IN_PROGRESS | Both protocols open; no recovery replay |
-| PREPARED | COMMITTED / COMPENSATED_ABORT / UNRESOLVED_ABORT | REVIEW_REQUIRED | Inner terminal evidence exists before outer terminal markers; preserve both, do not infer missing outer transition |
+| PREPARED | COMMITTED | REVIEW_REQUIRED | Inner terminal exists before outer terminal markers; preserve both, do not infer missing outer transition |
+| PREPARED | COMPENSATED_ABORT | REVIEW_REQUIRED | Inner compensation exists but outer outcome is incomplete; no automatic retry/finalization |
+| PREPARED | UNRESOLVED_ABORT | REVIEW_REQUIRED | Preserve unresolved state |
+| APPLIED | absent | REVIEW_REQUIRED | Outer applied without any inner envelope; no inferred outcome |
 | APPLIED | PREPARED | REVIEW_REQUIRED | Outer apply without inner terminal marker; no retry or finalization |
-| APPLIED | COMMITTED | BOOKKEEPING_FINALIZATION_CANDIDATE only after all validators | Accepted local ingestion can be finalized as bookkeeping only if all owner and journal proofs pass |
-| APPLIED | COMPENSATED_ABORT / UNRESOLVED_ABORT | REVIEW_REQUIRED | Rejected or partial command needs explicit durable outer outcome; do not silently infer it |
-| COMMITTED | COMMITTED | CLEAN_BOOKKEEPING | Command durably recorded; not proof of worker or claim truth |
-| COMMITTED (`accepted=False`) | COMPENSATED_ABORT | CLEAN_BOOKKEEPING | Legal rejected-command outcome only with valid versioned per-owner proof; never task success |
-| COMMITTED (`accepted=True`) | COMPENSATED_ABORT | RECOVERY_REFUSED | Contradictory accepted/compensated result |
-| COMMITTED | PREPARED / absent / UNRESOLVED_ABORT | RECOVERY_REFUSED or REVIEW_REQUIRED | Missing/contradictory inner terminal evidence; never infer compensation |
-| ABORTED | absent / PREPARED | REVIEW_REQUIRED | Lost/missing inner abort marker; outer abort does not prove inner compensation |
-| ABORTED | UNRESOLVED_ABORT / COMPENSATED_ABORT | REVIEW_REQUIRED | Preserve unresolved or contradictory terminal states; never auto-CLEAN |
+| APPLIED | COMMITTED | BOOKKEEPING_FINALIZATION_CANDIDATE | Only after all validators prove the accepted local bookkeeping effect |
+| APPLIED | COMPENSATED_ABORT | REVIEW_REQUIRED | Rejected command lacks durable outer command outcome; do not silently infer it |
+| APPLIED | UNRESOLVED_ABORT | REVIEW_REQUIRED | Partial/uncertain local effect blocks finalization |
+| COMMITTED (accepted=True) | absent | RECOVERY_REFUSED | Accepted outer command has no inner commit proof |
+| COMMITTED (accepted=True) | PREPARED | RECOVERY_REFUSED | Accepted outer command has non-terminal inner envelope |
+| COMMITTED (accepted=True) | COMMITTED | CLEAN_BOOKKEEPING | Command durably recorded; not proof of worker or claim truth |
+| COMMITTED (accepted=True) | COMPENSATED_ABORT | RECOVERY_REFUSED | Contradictory accepted/compensated result |
+| COMMITTED (accepted=True) | UNRESOLVED_ABORT | RECOVERY_REFUSED | Outer commit contradicts unresolved inner result |
+| COMMITTED (accepted=False) | absent | RECOVERY_REFUSED | Rejected command lacks inner outcome evidence |
+| COMMITTED (accepted=False) | PREPARED | RECOVERY_REFUSED | Rejected command has dangling inner prepare |
+| COMMITTED (accepted=False) | COMMITTED | RECOVERY_REFUSED | Rejected outer outcome contradicts committed inner result |
+| COMMITTED (accepted=False) | COMPENSATED_ABORT | CLEAN_BOOKKEEPING | Legal rejected-command outcome only with valid versioned per-owner proof; never task success |
+| COMMITTED (accepted=False) | UNRESOLVED_ABORT | RECOVERY_REFUSED | Outer commit cannot hide unresolved inner effects |
+| ABORTED | absent | REVIEW_REQUIRED | Abort marker may have been lost; retain unresolved outcome |
+| ABORTED | PREPARED | REVIEW_REQUIRED | Lost/missing inner abort marker; outer abort does not prove inner compensation |
 | ABORTED | COMMITTED | RECOVERY_REFUSED | Contradictory terminal states |
+| ABORTED | COMPENSATED_ABORT | REVIEW_REQUIRED | Conflicting terminal outcomes; never auto-CLEAN |
+| ABORTED | UNRESOLVED_ABORT | REVIEW_REQUIRED | Preserve unresolved partial effect; no retry |
 | any terminal | any later prepare for same `op_id` | RECOVERY_REFUSED | Terminal `op_id` cannot be reused |
 - Permit only local re-ingestion of the same verified durable result after a compensated abort; never rerun a worker. If the request is missing/unverifiable, retain unresolved status.
 - Reject retry after commit; unresolved abort remains open for review.
@@ -284,7 +296,7 @@ Confirmation must begin `BEGIN IMMEDIATE`, re-read the database and independentl
 
 The transaction appends one immutable resolution-decision event and writes the idempotency record atomically. Unique constraints protect proposal ID and idempotency key. A retry after ambiguous client response returns the existing decision without appending another. If any write fails, the whole transaction rolls back.
 
-After commit, run a fresh inspection and return the new classification and remaining findings. A decision never deletes or rewrites original findings/events.
+The response must include the post-state classification and remaining findings computed from the transaction's resulting state before the transaction exits. An optional post-commit read-only inspection may detect a subsequent concurrent change, but it cannot retroactively rewrite the committed decision or replace the transaction-bound classification. A decision never deletes or rewrites original findings/events.
 
 ## 11. Operator decision semantics
 

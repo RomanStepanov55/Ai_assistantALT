@@ -659,3 +659,8 @@ No runtime/test implementation changed. C05 remains design-only and not frozen.
 ### 2026-12-03 — C05 T41 duplicate terminal marker
 
 Added source finding SRC-23: `journal_commit_inspector` checks `task not in active` before `task in terminal`, making its ordinary DUPLICATE_TERMINAL branch unreachable after the first terminal. Contract and test plan T41 require duplicate terminal → DUPLICATE_TERMINAL and terminal without prepare → TERMINAL_WITHOUT_PREPARE, with parity across inspectors. C05 acceptance matrix is now T01–T41. Design-only; no runtime/test implementation.
+
+
+### 2026-12-03 — C05 second Grok review conditions reconciled
+
+Recorded the seven follow-up conditions and expanded the C05 adversarial plan from T01–T41 to T01–T48. Contract §7.2 now specifies proof_version=1 and exact mandatory owner set cycle_state + scheduler; §8.3 scopes the matrix to ingest_result and requires strict accepted=True for APPLIED finalization; C05 external outcome remains UNKNOWN; §16 repeats the BEGIN IMMEDIATE snapshot barrier; §10 uses trusted server time for expiry; T05 has an exact refusal/review split; T08 is exactly DUPLICATE_PREPARE. Test ownership is mapped through T48. Contract §9.1 now includes the normative finding-code policy map and canonical request-digest rule. Documentation-only; no runtime or test implementation. C05 remains not frozen.

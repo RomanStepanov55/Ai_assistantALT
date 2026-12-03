@@ -7,7 +7,7 @@ Parent: [C05 Recovery Integrity Contract](ACA2_C05_RECOVERY_INTEGRITY_CONTRACT_2
 
 ## 1. Purpose
 
-Translate the 55-case C05 acceptance matrix into an implementation-ready pytest structure. This plan is intentionally separate from runtime implementation. It can be independently reviewed before code changes begin.
+Translate the 56-case C05 acceptance matrix into an implementation-ready pytest structure. This plan is intentionally separate from runtime implementation. It can be independently reviewed before code changes begin.
 
 Baseline reference only: GitHub Actions run 3 reported **672 tests in 13.65s** on Python 3.12.16. This is not a result of this plan/review pass. Preserve that baseline and add the C05 tests; do not delete or weaken existing coverage.
 
@@ -21,7 +21,6 @@ These are proposed new test modules, not existing APIs:
 | `tests/test_result_commit_state_machine.py` | T06–T09, T25–T30, T42–T45, T49, T54–T56 | Compensation proof schema/owner coverage, retry parity, scheduler partial mutation, ingest_result-only outer/inner protocol linkage, owner locks and external-truth boundary |
 | `tests/test_cognitive_state_manager.py` | T54 | Full cycle_state mutex coverage for all public mutators and observation APIs |
 | `tests/test_budget_manager.py` | T55 | Dedicated budget mutex, encapsulated usage/limits, direct concurrent mutation and lock-order checks |
-
 | `tests/test_evidence_journal_integrity.py` | T10–T11 | Evidence row ↔ marker checksum/status chain |
 | `tests/test_checkpoint_integrity.py` | T12–T14 | Legacy/runtime parity, anchor binding, strict schema/generation/revision |
 | `tests/test_runtime_recovery_fail_closed.py` | T15–T18, T50–T51 | Malformed statuses/types, multi-finalization protocol, snapshot identity |

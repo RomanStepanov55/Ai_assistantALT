@@ -8,7 +8,7 @@
 - Default branch: `main`
 - **Review branch: `brain-v2`**
 - Grok-reviewed runtime/test snapshot: `d3fb855910cfc1da80188ae08186e8c3f0504ca3`
-- Documentation reconciliation snapshot before this packet refresh: `7b78874ebbc19b3e3b7fb5abe9d0ce7d8ea291d6`
+- Documentation reconciliation snapshot before this packet refresh: `95c3bf7ee789ba138179035e826a5aadb573fc52`
 - Branch tree: https://github.com/RomanStepanov55/Ai_assistantALT/tree/brain-v2
 - Runtime and test files are unchanged from the Grok-reviewed snapshot; subsequent commits are documentation-only. The packet itself is updated in the commit following the documentation snapshot above.
 
@@ -128,6 +128,6 @@ Grok's branch-specific review returned **ACCEPT WITH CONDITIONS**. The report di
 
 Read the reconciliation: [C05 Grok Review Reconciliation](ACA2_C05_GROK_REVIEW_RECONCILIATION_2026-12-03.md).
 
-The corrected contract now rejects historical standalone boolean compensation flags, requires versioned per-owner proof, specifies the full outer/inner protocol state-pair matrix, hardens transactional proposal confirmation, prevents operator acknowledgement from asserting external truth, corrects T08 to DUPLICATE_PREPARE, and expands the matrix to T01–T40. The source audit records SRC-20–22 for reason-string finalization parsing, shared legacy envelope-key namespace, and unknown event types under a valid hash chain. All 16 commits after Grok's reviewed runtime/test snapshot contain documentation-only changes; compare confirms no runtime or test files changed. C05 remains design-only and is not frozen. No runtime or C05 test code has changed.
+The corrected contract now rejects historical standalone boolean compensation flags, requires versioned per-owner proof, specifies the full outer/inner protocol state-pair matrix, hardens transactional proposal confirmation, prevents operator acknowledgement from asserting external truth, corrects T08 to DUPLICATE_PREPARE, and expands the matrix to T01–T40. The source audit records SRC-20–22 for reason-string finalization parsing, shared legacy envelope-key namespace, and unknown event types under a valid hash chain. All 19 commits after Grok's reviewed runtime/test snapshot contain documentation-only changes; compare confirms no runtime or test files changed. The cited baseline GitHub Actions run 38 is completed with conclusion success on commit `89f6827850257126df70198dc23653c424427c68`. C05 remains design-only and is not frozen. No runtime or C05 test code has changed.
 
 The current review target is this exact branch HEAD. If any later commit is pushed, reviewers must refresh the branch HEAD and compare the relevant runtime/test files before issuing a final verdict.

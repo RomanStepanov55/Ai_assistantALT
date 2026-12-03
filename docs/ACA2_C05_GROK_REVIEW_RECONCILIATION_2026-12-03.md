@@ -105,3 +105,8 @@ A post-edit consistency pass found that T28 still described every cross-protocol
 ### Follow-up consistency correction — compensation proof failure classes
 
 A final map/test cross-check separated malformed proof schema from missing or unverifiable compensation evidence. Structurally malformed proof/event data (invalid proof_version/types, extra or unknown owner keys, owner_type mismatch) maps to RECOVERY_REFUSED. A missing prepare-time baseline/owner, false restoration, producer-supplied after digest, wrong snapshot source, digest mismatch, invalid revision transition or reconstructed snapshot remains UNRESOLVED_ABORT / REVIEW_REQUIRED and cannot be retried. T42 now asserts this exact split. The finding-code map has disjoint entries for these classes; no code has two classifications. Documentation-only; no tests run.
+
+
+### Acceptance-matrix completeness correction — T27 and T49–T53
+
+A final ID-set audit found that T27 was present in the contract but omitted from the detailed test plan, and T49–T53 were in the plan but not yet copied into the contract's formal acceptance matrix. Both documents are now synchronized: the detailed plan includes the durable-prepare crash/reopen T27 fixture, and contract §18 includes T49–T53. Automated document-level ID scan confirms every ID T01–T53 is present in both contract and test plan. This is a documentation consistency check only, not a test execution.

@@ -544,3 +544,8 @@ C05-SRC-28 records that AgentScheduler.max_parallel and .budget are public, dire
 ### C05 outer operation lock lease and TOCTOU boundary — T58/T59 (2026-12-03)
 
 Source trace confirms `CycleRuntime._run()` writes outer `operation_prepared` before invoking the ingestion mutation callback, while `ingest_agent_result()` writes its inner prepare and mutates state/scheduler. C05 owner locks must therefore be acquired before `_run()` and held through inner markers, outer apply, checkpoint persistence and outer terminal marker. All preconditions must be revalidated from locked snapshots; pre-lock checks are advisory only. T58/T59 cover ordering and stale-input race refusal. Documentation only; C05 remains NOT FROZEN.
+
+
+### C05 one-time budget binding compatibility — T60 (2026-12-03)
+
+CycleRuntime currently injects its initial BudgetManager by assigning `scheduler.budget` in its constructor. C05-SRC-31 requires preserving that supported path through a one-time scheduler-lock-protected `bind_budget_once()` API, then making the reference read-only. T60 covers the constructor injection and all post-initialization rebind refusals. Documentation only; no runtime changes.

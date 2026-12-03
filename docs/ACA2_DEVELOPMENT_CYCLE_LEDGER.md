@@ -685,3 +685,8 @@ A final cross-check caught T28 still using `CROSS_PROTOCOL_STATE_MISMATCH` as a 
 ### 2026-12-03 — compensation proof schema versus evidence classification
 
 Separated malformed proof schema from missing/unverifiable compensation evidence: malformed types/version/extra owner/owner_type mismatch → RECOVERY_REFUSED; missing prepare baseline/owner, false restoration, producer-supplied after digest, wrong snapshot source, digest mismatch, invalid revision transition or reconstructed snapshot → UNRESOLVED_ABORT / REVIEW_REQUIRED. T42 updated to exact oracle; §9.1 map entries are disjoint. Documentation-only; no tests run.
+
+
+### 2026-12-03 — final C05 policy-map wording cleanup
+
+Removed the obsolete secondary fallback-code label from contract and test-plan wording. The only unknown/unregistered-code default is RECOVERY_REFUSED; T52 tests this rule. Exact T28 cross-protocol codes and T42 compensation-proof failure classes remain disjoint. Documentation-only; no runtime/test changes and no tests run.

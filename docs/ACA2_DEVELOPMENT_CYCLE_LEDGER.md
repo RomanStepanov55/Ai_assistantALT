@@ -642,3 +642,15 @@ Contract corrections recorded:
 - matrix extended to T31–T40 for the review's additional edge cases.
 
 C05 remains design-only, contract not frozen, no runtime or C05 test code changed. Next: consistency/readback audit of the corrected docs and branch-specific review packet refresh. `main` untouched.
+
+
+### 2026-12-03 — C05 follow-up source verification
+
+A focused read of the current branch source confirmed three additional audit gaps and recorded them as C05-SRC-20–22:
+- `CycleRuntime.ingest_result()` derives outer commit eligibility from reason-string substring matching instead of a typed reconciliation outcome;
+- legacy `RecoveryManager` shares one dictionary for operation op_id and result-commit task_id keys, allowing identity collisions;
+- `LocalEventStore.verify()` verifies hash-chain structure but not event vocabulary/payload schema, so hash-valid unknown event types need a canonical schema blocker.
+
+These are mapped to T33, T32 and T34. The contract now has a complete 4×5 outer/inner state matrix and fixes T08 to DUPLICATE_PREPARE. Confirmation rules require a cycle-scoped idempotency key, server-derived write set, expiry validation and transaction-bound post-state classification. `external_outcome_status` cannot be set by operator acknowledgement/ATTACH_EVIDENCE.
+
+No runtime/test implementation changed. C05 remains design-only and not frozen.

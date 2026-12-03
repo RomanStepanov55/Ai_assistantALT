@@ -512,3 +512,6 @@ T42/T49/T52/T53 and source ownership were aligned. These are docs-only changes; 
 
 
 C05 lock-order clarification: owner mutexes are acquired first in fixed order cycle_state then scheduler; SQLite transactions are acquired afterward. No code may wait for an owner mutex while holding a SQLite transaction. This is a proposed integration invariant, not an existing runtime guarantee.
+
+
+C05 scheduler proof refinement: current AgentScheduler.snapshot() omits _counter and _assignment_ids; release() can leave _counter above the highest remaining assignment ID, while restore_from_snapshot() recomputes it from remaining IDs. This can regress the allocator and reissue a released ID. The contract now requires versioned compensation_snapshot()/restore_compensation_snapshot() covering task records, exact assignment IDs, monotonic counter and max_parallel. T49 adds a release-highest-ID regression fixture; scheduler lock coverage includes dependency_ready/status because they invoke _refresh_blocked(). No runtime/tests changed.

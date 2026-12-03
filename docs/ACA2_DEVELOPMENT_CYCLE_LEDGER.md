@@ -757,3 +757,8 @@ Tracing `CycleRuntime.ingest_result()` → `_run()` → `ingest_agent_result()` 
 ### 2026-12-03 — C05-SRC-31 one-time budget binding
 
 Source review found CycleRuntime.__init__ directly assigns scheduler.budget when injecting a runtime-level BudgetManager. The immutable-reference contract must preserve this supported initialization path. C05 now specifies bind_budget_once() before task registration/runtime use, then a read-only property; T60 covers success and forbidden rebinds. No runtime/test source changed; C05 remains NOT FROZEN.
+
+
+### 2026-12-03 — C05-SRC-32 runtime nested-lock call graph
+
+The proposed outer lease spans CycleRuntime._run() and _persist_snapshot(), which call state.snapshot/revision, scheduler snapshot/configuration and BudgetManager.snapshot while owner locks are held. T56 was strengthened to exercise full ingestion success/compensation paths under bounded timeouts. Potential deadlock only; no implementation or runtime tests yet.

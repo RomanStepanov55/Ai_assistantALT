@@ -332,3 +332,14 @@ No runtime code was changed and no lock-order failure was executed; this is a so
 AgentDescriptor and TaskSpec are frozen dataclasses, and AgentRegistry.register() is append-only for an existing ID; no mutable descriptor replacement path was observed. Evidence validation counts remain an informational point-in-time summary only and must not be used as proof of claim truth.
 
 No runtime/test code was changed; no concurrent exploit was run.
+
+
+### C05-SRC-31 — CycleRuntime performs a direct budget-reference bind during construction
+
+**Classification:** confirmed integration constraint on the proposed scheduler configuration encapsulation.
+
+`CycleRuntime.__init__()` currently checks `scheduler.budget` and, when it is `None` and a runtime-level `budget` was supplied, assigns `scheduler.budget = budget` directly (`brain/cycle_runtime.py:185–191`). The C05-SRC-28 rule correctly forbids unguarded rebinding during a compensation lease, but making the attribute read-only immediately after `AgentScheduler.__init__()` would break this existing supported initialization path.
+
+**Required policy:** replace direct assignment with an explicit one-time `AgentScheduler.bind_budget_once(budget)` API (under the scheduler lock), permitted only before task registration/assignment and before any runtime operation/lease. It must reject a second bind, reject replacement of a non-identical existing budget, and expose the bound object through a read-only property. `CycleRuntime.__init__()` may call this one-time initializer only when scheduler.budget is None; if a different object is already bound, construction continues to fail as today. After binding, the reference is immutable. T60 tests both the supported one-time initialization and all forbidden later swaps.
+
+No runtime code was changed. This is a source-confirmed compatibility requirement for the proposed fix, not a current race.

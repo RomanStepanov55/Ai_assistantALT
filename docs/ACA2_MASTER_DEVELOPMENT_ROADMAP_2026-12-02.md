@@ -490,3 +490,6 @@ C05 consistency follow-up: T28 now asserts exact per-cell finding codes. `CROSS_
 
 
 C05 final policy consistency: malformed compensation proof schema is RECOVERY_REFUSED; absent or unverifiable prepare baseline/live compensation evidence is UNRESOLVED_ABORT / REVIEW_REQUIRED. T42 now tests the exact split, and §9.1 code entries are disjoint. Documentation-only; C05 not frozen.
+
+
+C05 final documentation lint: removed the obsolete secondary fallback-code label entirely from the contract and T52 wording; the sole unknown-code default is RECOVERY_REFUSED. T28 and T42 retain exact disjoint per-cell/proof-failure oracles. Documentation-only; no runtime/test changes.

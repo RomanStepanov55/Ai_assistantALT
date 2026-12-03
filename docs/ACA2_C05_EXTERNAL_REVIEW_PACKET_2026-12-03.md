@@ -98,3 +98,14 @@ The current C05 source audit and contract include findings C05-SRC-15–18 and a
 - outer operation COMMITTED can mean a durably recorded rejected command, not task success.
 
 Re-read the latest C05 audit and contract at the branch head before issuing a verdict.
+
+
+## 9. Contract refinement — autonomy and retry identity
+
+The latest contract explicitly states:
+- clean inspections do not prompt the owner;
+- deterministic bookkeeping finalization may occur through a separate internal policy-gated mutation after complete validation;
+- ambiguous/critical cases require owner review;
+- compensated result re-ingestion uses a new outer op_id and the same verified durable result digest;
+- reuse of the prior committed op_id returns cached outcome;
+- worker/external work is never replayed.

@@ -475,3 +475,12 @@ Grok's second pass returned ACCEPT WITH CONDITIONS and identified seven remainin
 - test ownership is mapped through T48, including canonical digest parity via LocalEventStore.request_hash and _canonical.
 
 A normative finding-code → classification/resolution map is added in contract §9.1. The test plan remains design-only. Runtime and tests remain unchanged. C05 is not frozen pending independent re-review of this revision.
+
+
+### 2026-12-03 — C05 third Grok review reconciled; contract remains unfrozen
+
+Grok re-reviewed `brain-v2` at `3cd6ded27636e02cb909cca99dc11bb37f266cec` and returned ACCEPT WITH CONDITIONS. The reviewer confirmed six of seven prior conditions as closed and identified six additional contract gaps: self-certifying compensation proof, ATTACH_EVIDENCE escape to external KNOWN, missing cycle aggregation for IN_PROGRESS, non-ingest finalizer accepted-field handling, conflicting finding-code policy, and ambiguous expiry clock/type.
+
+Documentation corrections now define validator-captured owner baselines in `result_commit_prepared`, validator-computed live post-compensation snapshots under owner locks and the same `BEGIN IMMEDIATE` transaction, exact digest equality and typed revision transitions; C05 `external_outcome_status` remains unconditionally UNKNOWN; cycle-level CLEAN requires every operation to be in an explicitly clean terminal state; accepted is kind-scoped; finding codes have one fail-closed default and disjoint review/refusal codes; expiry uses one SQLite UTC epoch-seconds timestamp per confirm transaction. Test plan expanded to T01–T53, including T49–T53.
+
+No runtime or test implementation changed; no tests run for this revision. C05 remains DESIGN ONLY / NOT FROZEN pending another independent review. `main` untouched.

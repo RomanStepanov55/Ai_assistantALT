@@ -232,3 +232,16 @@ Thus a scheduler mutation that occurred before an exception can be absent from t
 The independent review identified a contract-level false-positive: the earlier draft accepted strict boolean true as sufficient for COMPENSATED_ABORT even though the current producer derives it from a reason-string substring and records no per-owner restoration proof. This is not a new independent runtime finding; it is a required policy correction to SRC-04/SRC-15/SRC-16.
 
 **Required policy:** historical boolean markers remain untrusted. A new versioned per-owner compensation record must bind exact outer op_id, task/agent identity, request hash and result digest; enumerate all local owners touched; and provide verifiable pre/post owner state evidence. Missing, legacy, incomplete or unverifiable proof remains UNRESOLVED_ABORT and cannot authorize retry or T29.
+
+
+### C05-SRC-20 — reason-string parsing controls outer operation finalization
+
+`CycleRuntime.ingest_result()` derives `needs_reconciliation` by searching human-readable `report.reason` for the substrings `integrity review required` or `reconciliation required`, then passes that boolean to `_run(..., commit_if=...)`. This is independent of the compensation-flag parsing defect: a reason string can influence whether the outer operation becomes COMMITTED or remains APPLIED. The state transition must use explicit typed result fields produced by validated owner outcomes, never reason text. A reason containing the substring without the corresponding condition must not block or permit commit; missing typed outcome must fail closed.
+
+### C05-SRC-21 — legacy RecoveryManager shares one dictionary across two identity namespaces
+
+`RecoveryManager.recover()` stores operation envelopes under `op_id` and result-commit envelopes under `task_id` in the same `open_operations` dictionary. A string collision between an operation ID and a task ID can overwrite or remove the other envelope during replay. The canonical validator must use separate typed key spaces (for example, `(envelope_kind, identity)`) and detect duplicates/orphans without cross-family mutation. Add a regression test where `op_id == task_id`.
+
+### C05-SRC-22 — LocalEventStore.verify() authenticates the hash chain but does not validate event vocabulary
+
+`LocalEventStore.verify()` checks sequence continuity, previous-hash linkage and recomputed event hash, then returns true. It does not validate event_type against a registered schema/vocabulary. `RecoveryManager` separately rejects unknown replay event types, but the runtime journal verifier can still observe a hash-valid unknown event unless its canonical validator performs an explicit event-schema pass. A valid hash chain is not sufficient to classify unknown event semantics as safe. The canonical journal validator must reject unknown event types and malformed payload schemas before recovery classification.

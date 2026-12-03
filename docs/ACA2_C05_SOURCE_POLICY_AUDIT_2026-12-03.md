@@ -343,3 +343,12 @@ No runtime/test code was changed; no concurrent exploit was run.
 **Required policy:** replace direct assignment with an explicit one-time `AgentScheduler.bind_budget_once(budget)` API (under the scheduler lock), permitted only before task registration/assignment and before any runtime operation/lease. It must reject a second bind, reject replacement of a non-identical existing budget, and expose the bound object through a read-only property. `CycleRuntime.__init__()` may call this one-time initializer only when scheduler.budget is None; if a different object is already bound, construction continues to fail as today. After binding, the reference is immutable. T60 tests both the supported one-time initialization and all forbidden later swaps.
 
 No runtime code was changed. This is a source-confirmed compatibility requirement for the proposed fix, not a current race.
+
+
+### C05-SRC-32 — Runtime snapshot calls re-enter owner locks during the outer operation lease
+
+**Classification:** potential self-deadlock in the proposed locking design; nested source call paths are confirmed, but no mutex implementation/deadlock has been run.
+
+When C05 acquires owner locks before `CycleRuntime._run()`, the existing outer operation still calls owner APIs while that lease is held: `CycleRuntime.cycle_id` and `_persist_snapshot()` call `state.snapshot()`, `_run()` reads `state.revision`, `_persist_snapshot()` calls `budget.snapshot()`, and runtime persistence reads scheduler configuration/snapshot data. The ingestion callback also calls state/scheduler snapshots and properties under the same lease. If each public owner API acquires a plain non-reentrant lock, these legitimate nested reads deadlock even if the scheduler and BudgetManager method-to-method paths are corrected.
+
+**Required policy:** the lock implementation must support the complete runtime call graph under a held lease. Use reentrant locks or locked internal helpers consistently for cycle_state snapshot/status/revision/checkpoint, scheduler snapshot/configuration/compensation_snapshot and BudgetManager snapshot. T56 must run a real `CycleRuntime.ingest_result()` success and compensation path while the lease is held, with bounded timeouts, including `_persist_snapshot()` and outer commit/abort. This is a potential implementation deadlock, not a current runtime defect.

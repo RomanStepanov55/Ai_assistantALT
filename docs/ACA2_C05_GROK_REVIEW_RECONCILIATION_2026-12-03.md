@@ -100,3 +100,8 @@ All work remains on `brain-v2`. The `main` branch is untouched.
 ### Follow-up consistency correction — T28 code oracle
 
 A post-edit consistency pass found that T28 still described every cross-protocol mismatch as `CROSS_PROTOCOL_STATE_MISMATCH`, which conflicted with the new refusal-only mapping. Contract §8.3/T28 and the test plan now require exact per-cell codes: terminal contradictions use refusal-only `CROSS_PROTOCOL_STATE_MISMATCH`; incomplete but non-contradictory pairs use review-only `OUTER_INNER_STATE_INCOMPLETE` or `MISSING_NONTERMINAL_MARKER`. Removed a duplicate code entry from §9.1 and made the §10 expiry comparison use the explicit UTC epoch-seconds field names. Documentation-only; no tests run.
+
+
+### Follow-up consistency correction — compensation proof failure classes
+
+A final map/test cross-check separated malformed proof schema from missing or unverifiable compensation evidence. Structurally malformed proof/event data (invalid proof_version/types, extra or unknown owner keys, owner_type mismatch) maps to RECOVERY_REFUSED. A missing prepare-time baseline/owner, false restoration, producer-supplied after digest, wrong snapshot source, digest mismatch, invalid revision transition or reconstructed snapshot remains UNRESOLVED_ABORT / REVIEW_REQUIRED and cannot be retried. T42 now asserts this exact split. The finding-code map has disjoint entries for these classes; no code has two classifications. Documentation-only; no tests run.

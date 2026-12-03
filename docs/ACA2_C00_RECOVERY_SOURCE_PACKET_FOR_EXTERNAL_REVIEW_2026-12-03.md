@@ -157,3 +157,8 @@ The current branch now includes:
 - [C05 recovery integrity contract](ACA2_C05_RECOVERY_INTEGRITY_CONTRACT_2026-12-03.md)
 
 These are design/audit documents only. No C05 runtime implementation has been made. Review the exact `brain-v2` branch and both documents together; the default `main` branch does not contain this ACA 2.0 development work.
+
+
+## 13. C05 external review packet
+
+[Open the C05 external review packet](ACA2_C05_EXTERNAL_REVIEW_PACKET_2026-12-03.md). It targets the public `brain-v2` branch explicitly (not default `main`) and links the current source, audit, contract, tests and verified CI run.

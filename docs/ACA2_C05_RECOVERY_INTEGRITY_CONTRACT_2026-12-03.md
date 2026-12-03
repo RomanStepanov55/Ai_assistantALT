@@ -198,7 +198,24 @@ For every operation row:
 - Snapshot the scheduler before result finalization. After an exception, verify the scheduler is unchanged or restore it through a validated owner API; if neither can be proven, compensation is false/unresolved.
 - Require a versioned per-owner compensation proof bound to the enclosing operation and result digest. Validate exact owner coverage and pre/post state evidence. A strict aggregate boolean may be derived from this validated record, but a standalone boolean (including historical true) is insufficient. Never parse human-readable reason text.
 - Bind every result-commit envelope to its enclosing `ingest_result` operation using `op_id`, request hash and result digest.
-- Enforce cross-protocol combinations: accepted result → committed inner envelope + committed outer operation; rejected fully compensated result → compensated-abort inner envelope + committed outer command outcome with `accepted=False`; unresolved partial effect → APPLIED/incomplete outer operation and unresolved inner envelope.
+- Enforce the complete outer-operation × inner-result-envelope matrix below. `external_outcome_status` remains UNKNOWN for every combination unless independently verified evidence exists; none of these local states establish external truth.
+
+| Outer operation | Inner envelope | Classification | Rule |
+|---|---|---|---|
+| PREPARED | absent | IN_PROGRESS | Outer request durable; inner protocol not yet opened |
+| PREPARED | PREPARED | IN_PROGRESS | Both protocols open; no recovery replay |
+| PREPARED | COMMITTED / COMPENSATED_ABORT / UNRESOLVED_ABORT | REVIEW_REQUIRED | Inner terminal evidence exists before outer terminal markers; preserve both, do not infer missing outer transition |
+| APPLIED | PREPARED | REVIEW_REQUIRED | Outer apply without inner terminal marker; no retry or finalization |
+| APPLIED | COMMITTED | BOOKKEEPING_FINALIZATION_CANDIDATE only after all validators | Accepted local ingestion can be finalized as bookkeeping only if all owner and journal proofs pass |
+| APPLIED | COMPENSATED_ABORT / UNRESOLVED_ABORT | REVIEW_REQUIRED | Rejected or partial command needs explicit durable outer outcome; do not silently infer it |
+| COMMITTED | COMMITTED | CLEAN_BOOKKEEPING | Command durably recorded; not proof of worker or claim truth |
+| COMMITTED (`accepted=False`) | COMPENSATED_ABORT | CLEAN_BOOKKEEPING | Legal rejected-command outcome only with valid versioned per-owner proof; never task success |
+| COMMITTED (`accepted=True`) | COMPENSATED_ABORT | RECOVERY_REFUSED | Contradictory accepted/compensated result |
+| COMMITTED | PREPARED / absent / UNRESOLVED_ABORT | RECOVERY_REFUSED or REVIEW_REQUIRED | Missing/contradictory inner terminal evidence; never infer compensation |
+| ABORTED | absent / PREPARED | REVIEW_REQUIRED | Lost/missing inner abort marker; outer abort does not prove inner compensation |
+| ABORTED | UNRESOLVED_ABORT / COMPENSATED_ABORT | REVIEW_REQUIRED | Preserve unresolved or contradictory terminal states; never auto-CLEAN |
+| ABORTED | COMMITTED | RECOVERY_REFUSED | Contradictory terminal states |
+| any terminal | any later prepare for same `op_id` | RECOVERY_REFUSED | Terminal `op_id` cannot be reused |
 - Permit only local re-ingestion of the same verified durable result after a compensated abort; never rerun a worker. If the request is missing/unverifiable, retain unresolved status.
 - Reject retry after commit; unresolved abort remains open for review.
 - Validate task_id/agent_id identity consistency across all markers.
@@ -263,7 +280,7 @@ A proposal must bind:
 - expected post-confirm classification;
 - expiry/validity boundary.
 
-Confirmation must re-read the database inside a `BEGIN IMMEDIATE` transaction and compare all bound values. Any generation, revision, journal head, issue fingerprint, evidence status, schema or policy change returns `STALE_PROPOSAL`; do not silently rebase a human decision.
+Confirmation must begin `BEGIN IMMEDIATE`, re-read the database and independently recompute the allowed write set from the stored typed request and current policy. It must ignore/reject any client-supplied list of records/events to write. Compare all bound values, including expiry (current time must be strictly before the expiry boundary), generation, revision, journal head, issue fingerprint, evidence status, schema and policy. Any mismatch or expired proposal returns `STALE_PROPOSAL` and writes nothing; do not silently rebase a human decision. The idempotency key is unique within the cycle and cannot resolve to a decision from another cycle. The post-confirm classification and remaining findings must be computed from the transaction's resulting state before the transaction exits; if a consistent classification cannot be produced, roll back.
 
 The transaction appends one immutable resolution-decision event and writes the idempotency record atomically. Unique constraints protect proposal ID and idempotency key. A retry after ambiguous client response returns the existing decision without appending another. If any write fails, the whole transaction rolls back.
 
@@ -273,7 +290,7 @@ After commit, run a fresh inspection and return the new classification and remai
 
 - `ACKNOWLEDGE_UNCERTAINTY`: records that the external outcome remains unknown; may close the active notification only if policy permits. It does not mark the cycle or task successful.
 - `ABANDON_CYCLE`: records that the operator stops pursuing the cycle while preserving incomplete/failed status and all source records. It does not delete tasks/evidence/events.
-- `ATTACH_EVIDENCE`: appends a provenance-bearing record and triggers re-inspection; it does not mutate prior evidence.
+- `ATTACH_EVIDENCE`: appends a provenance-bearing record and triggers re-inspection; it does not mutate prior evidence. It cannot set `external_outcome_status=KNOWN` merely because an operator supplied an acknowledgement, receipt or assertion. That field remains UNKNOWN unless a separate policy-approved independent source is verified with provenance, identity and freshness.
 - `RECLASSIFY_BOOKKEEPING`: applies one exact mechanical rule whose preconditions were proved by inspection and bound in the proposal.
 - `DEFER_REVIEW`: retains the incident as unresolved and records the deferral. It is not completion.
 
@@ -313,7 +330,7 @@ No wholesale rewrite, no deletion of historical records, no arbitrary repair scr
 | T03 | Operation result changed without matching result digest | RESULT_DIGEST_MISMATCH |
 | T04 | Applied/terminal marker kind differs from row | MARKER_KIND_MISMATCH |
 | T05 | Missing/duplicate/orphan operation marker | Recovery refused or review required |
-| T06 | Result abort with compensation true then retry | Accepted only under retry policy and fresh owner validation |
+| T06 | Result abort with a versioned per-owner compensation proof then retry | Accepted only under retry policy and fresh owner validation; historical standalone boolean true is unresolved |
 | T07 | Result abort false/missing/null/string/malformed then retry | UNRESOLVED_ABORT; retry rejected |
 | T08 | Result commit then a new prepare for the same task/envelope identity | DUPLICATE_PREPARE (or one explicitly chosen canonical terminal-retry code); retry rejected. DUPLICATE_TERMINAL is reserved for a duplicate terminal marker, not a prepare after terminal. |
 | T09 | Same sequence tested through every inspector/adapter | Identical canonical finding set |

@@ -9,7 +9,7 @@ Parent: [C05 Recovery Integrity Contract](ACA2_C05_RECOVERY_INTEGRITY_CONTRACT_2
 
 Translate the 62-case C05 acceptance matrix into an implementation-ready pytest structure. This plan is intentionally separate from runtime implementation. It can be independently reviewed before code changes begin.
 
-Test baseline: no verified repository-specific test count or successful full-suite run is established by this plan. A previously cited figure of 672 tests was later found not to be attributable to this repository and must not be used as its baseline. Before implementation is accepted, run the repository's required full suite (`python -m pytest tests/ -x -q`) in the actual checkout and record the commit, environment and result.
+Verified repository baseline: GitHub Actions run [47273575486](https://github.com/RomanStepanov55/Ai_assistantALT/actions/runs/47273575486) checked out `brain-v2` at commit `aaa07080e8c19273d52cddcfcc72f4fd1e702698` and ran `python -m pytest tests/ -x -q`: **672 passed in 12.92s**. This is the repository's pre-C05 baseline, not C05 coverage; none of the 62 C05 acceptance-case tests are included yet. A separate 672-test result from an external sandbox must not be conflated with this verified GitHub Actions run. Preserve existing coverage and add the C05 tests; before implementation is accepted, run the full suite again in the actual checkout and record the commit, environment and result.
 
 ## 2. Proposed test-file ownership
 
@@ -242,7 +242,7 @@ DeepSeek's future task is to adversarially review this test implementation plan 
 
 ## 9. Status boundary
 
-No test code for these 62 C05 contract cases has been written. No repository-specific baseline test count is currently verified. C05 implementation remains blocked on independent review and contract freeze.
+No test code for these 62 C05 contract cases has been written. The verified pre-C05 repository baseline is 672 passing tests at commit `aaa07080e8c19273d52cddcfcc72f4fd1e702698` (GitHub Actions run 47273575486); this is not C05 coverage. C05 implementation remains blocked on independent review and contract freeze.
 
 
 ### T62 source ownership

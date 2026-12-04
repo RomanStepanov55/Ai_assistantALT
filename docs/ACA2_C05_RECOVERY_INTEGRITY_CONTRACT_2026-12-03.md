@@ -417,7 +417,8 @@ T62 must use two real processes, independent owner graphs and separate SQLite co
 4. Make RecoveryAudit call that service; remove fake-only clean-path confidence and add real LocalEventStore tests.
 5. Make CycleRuntime recovery delegate to the canonical validator. Separate inspection from bookkeeping finalization.
 6. Make RecoveryManager a compatibility adapter; cross-check legacy/runtime checkpoint rows while both formats exist.
-7. Migrate callers/tests, then deprecate the legacy reader and legacy checkpoint only after parity and migration tests pass.
+7. Implement the foundational T62 runtime-lifetime lease/database identity/close lifecycle and migrate every production/test caller before enabling any test or implementation path that depends on process_runtime_lease (especially T49, T55 and T58). Validate same-process and two-process exclusion, process-death release and successor recovery before declaring the lease ready.
+8. Migrate remaining callers/tests, then deprecate the legacy reader and legacy checkpoint only after parity and migration tests pass.
 8. Implement typed proposal/confirmation with append-only decision event, transaction and idempotency.
 9. Add adversarial, multiprocess and crash tests.
 10. Run the full suite, record exact CI run, update ledger and commit only on `brain-v2`.

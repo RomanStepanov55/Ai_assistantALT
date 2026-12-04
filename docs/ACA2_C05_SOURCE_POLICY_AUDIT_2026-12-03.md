@@ -437,3 +437,14 @@ The existing regression test tests/test_runtime_durability.py::test_a_runtime_mu
 **Required test:** extend T62 and tests/test_runtime_durability.py: seed a nontrivial durable cycle (tasks, dispatch/assignment, evidence and budget), construct a successor with deliberately stale constructor owners, recover, then perform a mutation through the supported resume path. Assert the resulting checkpoint preserves every recovered owner field and advances generation without reverting to stale state. Also assert that direct mutation through a report-only, non-adopted runtime remains refused.
 
 No runtime or test code was changed; the issue is established by source/control-flow inspection, not a claimed test reproduction.
+
+
+### C05-SRC-40 — test/implementation order does not establish T62 as a prerequisite for T49/T55/T58
+
+**Classification:** confirmed dependency-order gap in the C05 test implementation plan; not a current runtime defect.
+
+The current plan defines T49 as requiring the T62 runtime-lifetime process lease to already be held before cycle_state → scheduler → budget locks and compensation baseline capture. T55 likewise requires the runtime lease while exercising BudgetManager concurrency and lock order. T58 instruments CycleRuntime.ingest_result() and requires the lease before the outer operation_prepared write, retaining it through the outer terminal marker. However, the plan's numbered implementation order does not explicitly implement and validate T62's lease primitive/lifecycle before those tests; T62 appears as the final matrix case and the sequence only generally says to migrate lifecycle callsites before the full suite. A literal execution of the plan can therefore reach T49/T55/T58 without the prerequisite lease, or defer the lease until after tests that cannot pass without it.
+
+**Required correction:** split T62 into a foundational implementation slice: canonical database identity, process-local registry, OS lock, fail-closed construction, exception-safe acquisition, close/context-manager lifecycle, post-close refusal and caller/test migration. Implement and validate that slice before enabling T49, T55 and T58. Then add the complete two-process/process-death/successor-recovery T62 matrix as the cross-process acceptance gate. The test plan must state this dependency explicitly; T62 is foundational even though its final acceptance matrix is numbered last.
+
+No runtime or test code was changed.

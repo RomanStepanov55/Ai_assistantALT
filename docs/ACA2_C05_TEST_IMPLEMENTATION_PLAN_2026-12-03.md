@@ -223,11 +223,12 @@ Every test uses a real temporary SQLite file, closes/reopens where indicated, an
 1. Pure operation/result/evidence/checkpoint validators with small table-driven unit tests.
 2. Real-store integration tests for row ↔ journal reconciliation.
 3. RecoveryAudit composition tests with real SQLite stores.
-4. CycleRuntime adapter tests and no-external-replay spy.
-5. Preview/confirm transaction, stale-proposal, idempotency and multiprocess tests.
-6. Crash-boundary tests.
-7. Migrate all existing CycleRuntime construction sites to explicit close/context-manager lifecycle; update shared test fixtures and same-process successor tests before enabling the lease.
-8. Full existing suite and all new tests in CI.
+4. Implement the foundational T62 lease slice before any dependent lock tests: immutable canonical database identity; process-local duplicate registry; OS-level same-host lock; fail-closed and exception-safe construction; explicit close/context-manager lifecycle; post-close refusal; and deterministic migration of every production/test runtime callsite and fixture. Validate this slice independently.
+5. Implement and test owner/dependency locks. Only after step 4 may T49, T55 and T58 be enabled, because each requires the runtime-lifetime lease to already be held.
+6. CycleRuntime adapter tests and no-external-replay spy.
+7. Preview/confirm transaction, stale-proposal, idempotency and multiprocess tests.
+8. Crash-boundary tests, including the complete T62 two-process/process-death/successor-recovery matrix.
+9. Full existing suite and all new tests in CI.
 
 ## 7. Non-negotiable assertions
 

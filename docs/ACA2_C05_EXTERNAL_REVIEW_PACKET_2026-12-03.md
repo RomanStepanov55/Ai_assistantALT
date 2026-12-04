@@ -168,7 +168,7 @@ Report each remaining issue with severity, classification, exact section/source,
 
 The exact documentation target for this review is commit bfb8e35f0e982b8056f9b4e51dcbf2c5d1435138 on brain-v2. Since the prior reviewed runtime/test snapshot 8e24cffb3c609056f6e46b9d0fe4488c9303cf97, the intervening changes are documentation-only. The current review packet update itself follows the target snapshot.
 
-Two additional source-level conditions are now recorded as C05-SRC-25 and C05-SRC-26, and the formal matrix/test plan is extended to T01–T61:
+Two additional source-level conditions are now recorded as C05-SRC-25 and C05-SRC-26, and the formal matrix/test plan is extended through T62:
 
 1. **C05-SRC-25 — CognitiveStateManager lock closure.** The current manager exposes five mutators: update_state, set_step_lists, set_evidence_ids, transition and replace_budget_snapshot. Its observation surfaces are status, revision, checkpoint and snapshot. Confirm the contract requires one shared cycle_state mutex across every listed method, not merely update_state call receipts; verify the test plan T54 exercises concurrent attempts on each surface and prevents mixed snapshots or unreceipted revision changes.
 2. **C05-SRC-26 — BudgetManager lock closure.** The current BudgetManager exposes consume/refund mutations, read APIs remaining/check/snapshot, a public mutable usage dataclass and rebindable limits attribute. Direct calls bypass the scheduler mutex. Confirm the proposed dedicated budget mutex serializes all APIs, external mutable references/rebinding are prevented, scheduler budget-object identity and full limits/usage snapshot remain unchanged, and the global order cycle_state → scheduler → budget → SQLite is deadlock-safe. Verify T55 covers direct concurrent calls, mutation bypasses, and lock-order stress.
@@ -187,7 +187,7 @@ Required review:
 - Is the fixed lock order compatible with AgentScheduler.assign() calling BudgetManager.check()/consume(), and can any reverse order cause deadlock?
 - Are prepare durability, owner/dependency locks, live post-compensation snapshots and abort append still correctly ordered?
 - Do T49, T54 and T55 have concrete fixtures, exact oracles and correct test ownership?
-- Are all T01–T61 IDs present in both contract and plan, with no stale “53 cases” references?
+- Are all T01–T62 IDs present in both contract and plan, with no stale “53 cases” references?
 - Identify any remaining unprotected state, public attribute or bypass path.
 
 Do not modify code or the repository. Distinguish source facts, contract gaps, test gaps and potential risks. Finish with one verdict: ACCEPT, ACCEPT WITH CONDITIONS or REJECT. C05 remains NOT FROZEN until this independent review accepts the contract.
@@ -236,3 +236,9 @@ The lease must be acquired during CycleRuntime construction before scheduler bud
 ### T62 lease lifecycle correction (2026-12-03)
 
 The contract now matches the source audit and implementation plan: acquire the runtime-lifetime lease during CycleRuntime construction before budget binding or any owner/SQLite mutation; hold until explicit idempotent close()/context-manager exit; permanently disable mutation after close; combine a real OS-level cross-process lock with a process-local duplicate-runtime registry; canonicalize database path plus cycle identity; treat PID/file metadata as non-authoritative; fail closed on unsupported or uncertain locking; and require successful recovery before a successor mutates. T62 must test same-process duplicates, separate-process exclusion, process-death release, alias identity, recovery gate and closed-runtime behavior. This is a specification clarification only; runtime/tests remain unchanged and C05 is NOT FROZEN pending independent review.
+
+## 21. Twelfth source condition — rejected preflight result without inner envelope
+
+C05-SRC-35: inspect the actual CycleRuntime.ingest_result() adapter, not only the pure result-commit state-machine validator. Several ordinary refusals returned by ingest_agent_result() (duplicate result, unregistered agent, assignment mismatch or missing dispatch record) occur before the inner result_commit_prepared marker. The current outer adapter can still persist and commit accepted=False because needs_reconciliation is inferred from reason-string substrings. That produces the forbidden COMMITTED (accepted=False) × absent pair, which contract §8.3 classifies as RECOVERY_REFUSED.
+
+Review the new T28 adapter fixtures and require a typed outcome policy. A pre-inner-prepare refusal must not be reported as a clean committed rejected command without the required inner outcome proof; zero owner mutation must remain guaranteed. Do not infer compensation from a refusal or a human-readable reason. No runtime/test implementation exists for this condition yet; C05 remains NOT FROZEN.

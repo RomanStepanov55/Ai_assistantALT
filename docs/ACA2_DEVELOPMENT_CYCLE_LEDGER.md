@@ -777,3 +777,7 @@ A source/architecture pass found that per-object owner mutexes cannot exclude a 
 ### C05 T62 lease lifecycle clarification (2026-12-03)
 
 Specified the runtime ownership lease as a runtime-lifetime lease acquired in CycleRuntime construction before budget binding or any owner/SQLite mutation, held until explicit idempotent close()/context-manager exit, with mutation disabled after close. Added a process-local registry for same-process duplicate exclusion in addition to the OS cross-process lock. Successor runtimes must recover before mutation; process termination releases the OS lock. T62 now tests both same-process and cross-process exclusion. Documentation only; no runtime/test implementation changed.
+
+### 2026-12-04 — C05-SRC-35 rejected preflight / missing inner envelope
+
+A focused read of CycleRuntime.ingest_result() and ingest_agent_result() found that ordinary pre-mutation refusals (duplicate result, unregistered agent, assignment/dispatch mismatch or missing dispatch record) can return accepted=False before the inner result_commit_prepared marker. The outer adapter still commits the ingest_result operation when the reason string does not match its reconciliation substrings. This creates the forbidden COMMITTED (accepted=False) × absent pair, which the C05 §8.3 matrix classifies as RECOVERY_REFUSED. Recorded as C05-SRC-35 and mapped into T28's actual CycleRuntime adapter fixtures. Documentation-only; no runtime/test code changed and no test reproduction claimed. C05 remains NOT FROZEN pending independent review.

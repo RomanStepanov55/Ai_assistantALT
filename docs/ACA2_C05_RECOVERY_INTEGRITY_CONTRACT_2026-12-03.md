@@ -406,6 +406,9 @@ The full lock order is process_runtime_lease → cycle_state → scheduler → b
 
 T62 must use two real processes, independent owner graphs and separate SQLite connections against one temporary database. It must prove that a second runtime is excluded before budget binding, outer operation_prepared and owner mutation; duplicate runtime construction in one process is also excluded; abrupt owner-process termination releases the OS lock; a successor cannot mutate until successful recovery; close() is idempotent and permanently disables mutation; and no worker/tool/network callback occurs. Do not substitute FakeStore, an in-process mutex, PID text or lock-file deletion for the actual OS lock.
 
+**Runtime lifecycle integration is part of T62, not a follow-up cleanup.** Every existing production and test construction site must explicitly close the runtime or use its context manager. `CycleRuntime.close()` releases only the runtime ownership lease; it does not close caller-owned state, scheduler, budget or LocalEventStore collaborators. A failed constructor must release any lease it already acquired. Close must be serialized with protected operations: once closing starts, reject new operations and do not release the OS lock until every in-flight operation has reached its outer terminal marker. The implementation must not rely on garbage-collection finalizers. Update shared test fixtures and every same-process successor test so the prior runtime is closed before a second runtime for the same database/cycle is constructed.
+
+
 ## 13. Migration and rollout order
 
 1. Freeze finding codes and the finding-to-resolution policy matrix.

@@ -211,7 +211,9 @@ Every test uses a real temporary SQLite file, closes/reopens where indicated, an
 - Create a real temporary SQLite database and two independent processes. Each process constructs its own LocalEventStore, CognitiveStateManager, AgentScheduler and CycleRuntime for the same canonical database/cycle.
 - Have process A construct CycleRuntime and retain its runtime-lifetime lease. Process B attempts to construct another CycleRuntime for the same database/cycle and invoke a runtime mutation. Construction must receive a typed busy/ownership refusal before budget binding, outer operation_prepared or owner mutation; its owner snapshots and database event/operation counts remain unchanged. Repeat with a duplicate runtime object in the same process to prove the process-local registry as well as the OS lock.
 - Terminate process A abruptly while its runtime-lifetime lease is held. Verify the OS/runtime lease is released by process termination rather than by deleting a PID/lock file or relying on a timeout.
-- Process B constructs a successor runtime and acquires the lease, but its pre-existing in-memory snapshot must not authorize mutation. If a durable checkpoint exists, it must call the canonical recovery/reconciliation path, load the latest durable checkpoint/generation, and only then be admitted to a mutation. Attempting to mutate before recovery must fail with zero writes. Also verify close() is idempotent and permanently disables mutation through the closed runtime.
+- Process B constructs a successor runtime and acquires the lease, but its pre-existing in-memory snapshot must not authorize mutation. If a durable checkpoint exists, it must call the canonical recovery/reconciliation path, load the latest durable checkpoint/generation, and only then be admitted to a mutation. Attempting to mutate before recovery must fail with zero writes.
+- Exercise explicit idempotent close() and context-manager exit. Close must permanently disable mutation and recovery-with-write-side-effects. A concurrent close must not release the OS lease while an operation is in flight: prevent new operations once closing begins and drain or explicitly refuse close until all protected operations reach their outer terminal marker. Constructor failure after lease acquisition must release the lease. Verify the runtime closes only its lease and does not close caller-owned LocalEventStore/state/scheduler/budget objects.
+- Migrate existing lifecycle callsites as part of T62, not as optional cleanup: update tests/runtime_harness.py and every shared fixture/helper to close runtimes deterministically; close the first runtime before constructing a same-process successor for the same database/cycle; close runtimes in test_cycle_runtime.py and test_runtime_durability.py before closing their stores; and close normally returned runtimes from tests/runtime_multiprocess.py::recover(). Abrupt-kill fixtures must intentionally skip cleanup only in the killed child. Add a suite-level check that no lease registration remains after normal test teardown.
 - Repeat the exclusion assertion with two independent SQLite connections and a bounded timeout. Assert no worker/tool/network callback, no duplicate outer prepare, and no stale checkpoint overwrite.
 - Do not use FakeStore or a shared in-process mutex as a substitute for the cross-process lease.
 
@@ -223,7 +225,7 @@ Every test uses a real temporary SQLite file, closes/reopens where indicated, an
 4. CycleRuntime adapter tests and no-external-replay spy.
 5. Preview/confirm transaction, stale-proposal, idempotency and multiprocess tests.
 6. Crash-boundary tests.
-7. Full existing suite and all new tests in CI.
+7. Migrate all existing CycleRuntime construction sites to explicit close/context-manager lifecycle; update shared test fixtures and same-process successor tests before enabling the lease.\n8. Full existing suite and all new tests in CI.
 
 ## 7. Non-negotiable assertions
 

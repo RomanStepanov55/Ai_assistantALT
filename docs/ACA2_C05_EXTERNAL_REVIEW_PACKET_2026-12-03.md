@@ -242,3 +242,21 @@ The contract now matches the source audit and implementation plan: acquire the r
 C05-SRC-35: inspect the actual CycleRuntime.ingest_result() adapter, not only the pure result-commit state-machine validator. Several ordinary refusals returned by ingest_agent_result() (duplicate result, unregistered agent, assignment mismatch or missing dispatch record) occur before the inner result_commit_prepared marker. The current outer adapter can still persist and commit accepted=False because needs_reconciliation is inferred from reason-string substrings. That produces the forbidden COMMITTED (accepted=False) × absent pair, which contract §8.3 classifies as RECOVERY_REFUSED.
 
 Review the new T28 adapter fixtures and require a typed outcome policy. A pre-inner-prepare refusal must not be reported as a clean committed rejected command without the required inner outcome proof; zero owner mutation must remain guaranteed. Do not infer compensation from a refusal or a human-readable reason. No runtime/test implementation exists for this condition yet; C05 remains NOT FROZEN.
+
+
+## 22. Twelfth review target — final C05 matrix and process-lease ordering
+
+The exact documentation target for this independent review is commit `50f7b93b3106c7d58696576277ea83e0f75ddcb8` on `brain-v2`. This target includes the current T01–T62 contract and test plan, plus the T49/T55/T58 alignment with the full global lock order. The packet update itself follows this target in a documentation-only commit; review the target SHA above, not the later packet-refresh commit.
+
+Since the prior packet snapshot, the implementation plan explicitly requires:
+- T49: T62's runtime-lifetime process lease is already held before acquiring cycle_state → scheduler → budget owner/dependency locks and capturing compensation baselines.
+- T55: direct BudgetManager concurrency/bypass tests execute under the full process_runtime_lease → cycle_state → scheduler → budget → SQLite order.
+- T58: the runtime-lifetime process lease and owner/dependency locks are established before the outer `operation_prepared` write and retained through the outer terminal write.
+
+Review C05-SRC-35 and T28 at the actual `CycleRuntime.ingest_result()` adapter boundary. Ordinary pre-mutation refusals (duplicate result, unregistered agent, assignment/dispatch mismatch or missing dispatch record) can occur before the inner `result_commit_prepared` marker. Determine whether the outer adapter can durably commit `accepted=False` without the required inner envelope, and verify that the exact T28 fixtures force the §8.3 classification to `RECOVERY_REFUSED` without owner mutation or reason-string inference. Require a typed outcome policy; do not infer a clean rejected-command commit from a human-readable reason.
+
+Re-review the complete T01–T62 matrix, with special attention to T49–T62, T28, and the complete global lock order. Confirm that T62 acquires the OS-level/process-local runtime-lifetime lease during successful construction before budget binding or owner/SQLite mutation, excludes duplicate runtimes for the canonical database-path/cycle identity, is released by explicit idempotent close/context exit or process termination, permanently disables mutation after close, and gates successor mutation on successful canonical recovery. Confirm fail-closed behavior on unsupported/uncertain lock ownership and that PID/lock-file metadata is not ownership proof.
+
+Check for stale statements that describe the current matrix as ending at T48 or T53; older review history may retain those counts only when explicitly identified as historical snapshots. Verify the 672-pass result is described only as the pre-C05 repository baseline (GitHub Actions run 47273575486 at commit `aaa07080e8c19273d52cddcfcc72f4fd1e702698`), not as T01–T62 coverage or as a test run by the reviewer.
+
+Do not modify code or the repository. Report every remaining issue with severity, classification, exact contract/plan/source location, concrete scenario, why the current rule is insufficient, and minimal correction. Distinguish current source facts, contract gaps, test gaps and potential risks. Do not claim C05 tests passed. Finish with one verdict: ACCEPT / ACCEPT WITH CONDITIONS / REJECT. C05 remains NOT FROZEN until this independent review accepts the exact target.

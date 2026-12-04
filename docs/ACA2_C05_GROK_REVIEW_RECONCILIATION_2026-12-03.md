@@ -220,3 +220,12 @@ The proposed correction is a local-only process ownership lease acquired before 
 ### T62 lease-lifecycle clarification
 
 The process ownership lease is a runtime-lifetime lease, not merely a per-method mutex: acquire it during CycleRuntime construction before scheduler budget binding or any owner/SQLite mutation; hold it until explicit idempotent close() or context-manager exit; permanently disable mutation after close(). A process-local registry must exclude duplicate runtime objects in the same process as well as an OS-level cross-process lock. Process termination releases the OS lock. A successor with an existing durable checkpoint must recover/reconcile before mutation. No garbage-collection finalizer or PID/lock-file text may be treated as ownership proof.
+
+
+## 18. Latest documentation snapshot — pending independent review (2026-12-04)
+
+The current C05 acceptance matrix and implementation plan contain T01–T62. Earlier sections above that refer to T01–T48 or T01–T53 are historical review snapshots and must not be read as describing the current matrix. The current review target is `brain-v2` commit `50f7b93b3106c7d58696576277ea83e0f75ddcb8`; the latest documentation-only change at that target aligns T49, T55 and T58 with the full lock order:
+
+`process_runtime_lease → cycle_state → scheduler → budget → SQLite`.
+
+The current external review packet adds the post-T62 review scope, including C05-SRC-35 (outer `ingest_result()` can commit an `accepted=False` refusal without an inner result-commit envelope), the exact T28 adapter fixtures, T62 runtime-lifetime lease semantics, and the corrected T49/T55/T58 lock-order assertions. These changes have not yet received an independent review. C05 remains NOT FROZEN; no runtime or C05 test code has been implemented. The verified 672-pass GitHub Actions run is the pre-C05 repository baseline only, not C05 coverage.

@@ -246,7 +246,7 @@ Review the new T28 adapter fixtures and require a typed outcome policy. A pre-in
 
 ## 22. Twelfth review target — final C05 matrix and process-lease ordering
 
-The exact contract/test-plan target for this independent review is commit `e4a9f073182164f80be855887b6438dc4660c48f` on `brain-v2`. This target includes the current T01–T62 matrix, the complete T49–T62 lock/lifecycle design, the tightened T28 adapter oracle for C05-SRC-35, the T62 lifecycle/caller migration, canonical SQLite file identity and recovery-owner adoption requirements. Review the current contract, test plan and source audit at this exact commit; do not use the historical `0126610` target or a stale T28 snapshot from `50f7b93`.
+The exact contract/test-plan target for this independent review is commit `eaeadc4fe95f81be27581f7a1d2424acbce148f2` on `brain-v2`. This target includes the current T01–T62 matrix, the complete T49–T62 lock/lifecycle design, the tightened T28 adapter oracle for C05-SRC-35, the T62 lifecycle/caller migration, canonical SQLite file identity and recovery-owner adoption requirements. Review the current contract, test plan and source audit at this exact commit; do not use the historical `0126610` target or a stale T28 snapshot from `50f7b93`.
 
 Since the prior packet snapshot, the implementation plan explicitly requires:
 - T49: T62's runtime-lifetime process lease is already held before acquiring cycle_state → scheduler → budget owner/dependency locks and capturing compensation baselines.
@@ -270,3 +270,6 @@ Do not modify code or the repository. Report every remaining issue with severity
 - **SRC-39:** verify `recover()` cannot grant write authority to a runtime still holding stale constructor-provided state/scheduler/evidence/budget. The resume path must construct from or atomically adopt the exact recovered owner graph, and a real post-recovery mutation must preserve all recovered task/assignment/evidence/budget fields.
 
 These are design/source review requirements only. No C05 runtime/test implementation exists; no C05 test result may be claimed.
+
+
+- **SRC-40 — implementation dependency order:** confirm the foundational T62 lease slice (database identity, process-local registry, OS lock, fail-closed/exception-safe acquisition, close lifecycle and caller migration) is explicitly scheduled before enabling T49, T55 and T58. The full T62 two-process/process-death/successor-recovery matrix remains the final acceptance gate. The plan must not leave dependent tests blocked on a lease scheduled after them.

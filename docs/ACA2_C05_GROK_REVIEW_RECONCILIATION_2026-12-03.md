@@ -224,7 +224,7 @@ The process ownership lease is a runtime-lifetime lease, not merely a per-method
 
 ## 18. Latest documentation snapshot — pending independent review (2026-12-04)
 
-The current C05 acceptance matrix and implementation plan contain T01–T62. Earlier sections above that refer to T01–T48 or T01–T53 are historical review snapshots and must not be read as describing the current matrix. The current contract/test-plan/source-audit review target is `brain-v2` commit `e4a9f073182164f80be855887b6438dc4660c48f`; it includes the full T01–T62 matrix, T49–T62 lock/lifecycle requirements, the exact T28 adapter oracle for SRC-35, T62 caller migration, canonical file identity and recovery-owner adoption. Review all three current documents at this exact SHA. Earlier target `0126610` is historical and does not include these later T62 corrections:
+The current C05 acceptance matrix and implementation plan contain T01–T62. Earlier sections above that refer to T01–T48 or T01–T53 are historical review snapshots and must not be read as describing the current matrix. The current contract/test-plan/source-audit review target is `brain-v2` commit `eaeadc4fe95f81be27581f7a1d2424acbce148f2`; it includes the full T01–T62 matrix, T49–T62 lock/lifecycle requirements, the exact T28 adapter oracle for SRC-35, T62 caller migration, canonical file identity and recovery-owner adoption. Review all three current documents at this exact SHA. Earlier target `0126610` is historical and does not include these later T62 corrections:
 
 `process_runtime_lease → cycle_state → scheduler → budget → SQLite`.
 
@@ -234,3 +234,8 @@ The current external review packet adds the post-T62 review scope, including C05
 ### Latest T62 review additions — SRC-36–SRC-39
 
 The source audit now records four additional requirements: (SRC-36) migrate all runtime lifecycle callsites and test fixtures to deterministic close/context-manager use; (SRC-37) define immutable SQLite database identity using strict canonical path plus `(st_dev, st_ino)`, unify hard-link aliases, detect path replacement and reject `:memory:` for cross-process mode; (SRC-38) distinguish LocalEventStore bootstrap PRAGMAs/DDL from the cycle-scoped write boundary protected by the runtime lease; and (SRC-39) prevent a clean `recover()` from granting write authority to stale constructor-supplied owners when the recovered owners are returned only in the report. The supported resume path must use the exact recovered owner graph. These requirements have been reconciled into the contract and T62 plan but have not yet received independent review. C05 remains NOT FROZEN.
+
+
+### SRC-40 — T62 dependency order
+
+The plan now makes the foundational T62 lease slice a prerequisite for T49/T55/T58: canonical database identity, process-local registry, OS lock, fail-closed/exception-safe construction, close lifecycle and caller migration must be implemented and validated before the dependent owner-lock/ingestion tests are enabled. The complete T62 two-process/process-death/successor-recovery matrix remains the final acceptance gate. This is a plan sequencing correction; no runtime/test code changed.

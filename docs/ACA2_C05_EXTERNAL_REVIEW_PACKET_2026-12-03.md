@@ -246,7 +246,7 @@ Review the new T28 adapter fixtures and require a typed outcome policy. A pre-in
 
 ## 22. Twelfth review target — final C05 matrix and process-lease ordering
 
-The exact documentation target for this independent review is commit `50f7b93b3106c7d58696576277ea83e0f75ddcb8` on `brain-v2`. This target includes the current T01–T62 contract and test plan, plus the T49/T55/T58 alignment with the full global lock order. The packet update itself follows this target in a documentation-only commit; review the target SHA above, not the later packet-refresh commit.
+The exact contract/test-plan target for this independent review is commit `0126610b8b9128349ea823ede0bc198fa91617ac` on `brain-v2`. This target includes the current T01–T62 matrix, T49/T55/T58 alignment with the full global lock order, and the tightened T28 adapter oracle for C05-SRC-35. The current packet and reconciliation instructions are in later documentation-only commits; review those instructions together with this target SHA. Do not review a stale T28 snapshot from `50f7b93`.
 
 Since the prior packet snapshot, the implementation plan explicitly requires:
 - T49: T62's runtime-lifetime process lease is already held before acquiring cycle_state → scheduler → budget owner/dependency locks and capturing compensation baselines.

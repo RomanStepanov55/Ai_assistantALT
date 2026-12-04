@@ -224,7 +224,7 @@ The process ownership lease is a runtime-lifetime lease, not merely a per-method
 
 ## 18. Latest documentation snapshot — pending independent review (2026-12-04)
 
-The current C05 acceptance matrix and implementation plan contain T01–T62. Earlier sections above that refer to T01–T48 or T01–T53 are historical review snapshots and must not be read as describing the current matrix. The current review target is `brain-v2` commit `50f7b93b3106c7d58696576277ea83e0f75ddcb8`; the latest documentation-only change at that target aligns T49, T55 and T58 with the full lock order:
+The current C05 acceptance matrix and implementation plan contain T01–T62. Earlier sections above that refer to T01–T48 or T01–T53 are historical review snapshots and must not be read as describing the current matrix. The current contract/test-plan review target is `brain-v2` commit `0126610b8b9128349ea823ede0bc198fa91617ac`; it includes the full T01–T62 matrix, the T49/T55/T58 lock-order alignment, and the exact T28 adapter oracle for SRC-35. The current review packet and reconciliation documents are refreshed after that target; review their requirements alongside the target SHA:
 
 `process_runtime_lease → cycle_state → scheduler → budget → SQLite`.
 

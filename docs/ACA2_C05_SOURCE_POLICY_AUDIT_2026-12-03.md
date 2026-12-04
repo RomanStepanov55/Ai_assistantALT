@@ -401,3 +401,24 @@ Under T62's required process-local registry, these existing patterns would retai
 **Required policy:** add explicit idempotent `CycleRuntime.close()` and context-manager support that release only the runtime lease, not caller-owned collaborators. Reject new mutations/recovery-with-finalization once close begins; do not use GC finalizers. Serialize close against in-flight protected operations so the OS lock cannot be released before their outer terminal marker. If construction acquires a lease and a later constructor step fails, release the lease before propagating the exception. Migrate every production/test constructor callsite: shared fixtures need deterministic teardown; same-cycle successor tests must close the prior runtime before constructing the successor; subprocess helpers must close on normal exit while abrupt-process tests deliberately terminate without cleanup. T62 must include exception-safe construction, close-during-operation, repeated close, post-close mutation/recovery rejection and proof that store ownership remains with the caller.
 
 No runtime code was changed and no lease test was run. This is a required compatibility/migration condition before T62 can be considered implementable.
+
+
+### C05-SRC-37 — the store does not expose a canonical database identity required by T62
+
+**Classification:** confirmed source/API gap against the proposed process-lease contract.
+
+`LocalEventStore.__init__(path)` accepts any non-empty string and immediately calls `sqlite3.connect(path)`; it does not retain or expose an immutable canonical database identity. The runtime lease, however, must derive one lock identity from the actual database plus `cycle_id`, normalize relative/absolute and symlink aliases, and fail closed when ownership identity is uncertain. The accepted path `:memory:` has no shared file identity and cannot provide cross-process exclusion for independently opened stores. Relying on a caller-supplied raw path string would allow equivalent path aliases to obtain different lock keys; reaching into the private `store._db` from CycleRuntime to query SQLite's database list would couple the runtime to a private connection detail and still leave alias/hard-link semantics unspecified.
+
+**Required policy:** add a read-only, immutable `LocalEventStore.database_identity` (or equivalent explicit API) that identifies the opened main database, not merely the original input string. Define the supported file-backed path policy: normalize relative/absolute paths and symlinks; define whether hard-link aliases are unified by stable filesystem identity or rejected as unsupported; detect path replacement/identity changes while the store is open; and fail closed if the OS cannot establish identity. Explicitly reject `:memory:`/unnamed databases for a CycleRuntime requiring T62, unless a separately specified same-process-only mode is introduced and clearly cannot claim cross-process exclusion. T62 must prove relative/absolute and symlink aliases map to one lease, test the chosen hard-link policy, and assert unsupported/in-memory paths fail before any cycle mutation.
+
+No runtime code was changed and no lock implementation was run.
+
+### C05-SRC-38 — the absolute “before any SQLite write” lease boundary conflicts with store bootstrap
+
+**Classification:** confirmed contract/source boundary ambiguity; not a current data-integrity defect.
+
+The contract currently says the CycleRuntime lease must be acquired before “any SQLite write”. But callers must first construct `LocalEventStore(path)` and pass it into `CycleRuntime`. `LocalEventStore.__init__()` opens the connection, changes journal/synchronous PRAGMAs and executes `CREATE TABLE/INDEX IF NOT EXISTS` statements before the runtime exists and can acquire its lease. The proposed T62 constructor ordering cannot satisfy the literal wording with the current API.
+
+**Required policy:** define the protected boundary precisely as before the first cycle-scoped runtime mutation/write (operation prepare, owner state, checkpoint, evidence or journal event), while treating idempotent database/schema bootstrap as a separate connection-initialization phase protected by SQLite's own serialization. If the intended guarantee truly includes schema bootstrap, introduce a factory/open sequence that acquires an appropriate database-level initialization lock before LocalEventStore performs DDL; do not claim CycleRuntime's later lease already protected those writes. T58/T62 must distinguish bootstrap PRAGMAs/DDL from cycle-scoped writes and assert the runtime lease precedes the latter.
+
+No runtime or test code was changed.

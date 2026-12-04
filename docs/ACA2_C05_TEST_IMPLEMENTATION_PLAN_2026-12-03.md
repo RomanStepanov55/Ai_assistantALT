@@ -214,7 +214,8 @@ Every test uses a real temporary SQLite file, closes/reopens where indicated, an
 - Process B constructs a successor runtime and acquires the lease, but its pre-existing in-memory snapshot must not authorize mutation. If a durable checkpoint exists, it must call the canonical recovery/reconciliation path and load the latest durable checkpoint/generation. Write authority must bind to the exact recovered owner graph: a report-only recover() that returns separate restored owners must not authorize mutation through stale constructor collaborators. Exercise the supported resume/adoption path with nontrivial task, assignment, evidence and budget state; perform a subsequent mutation and prove every recovered field is preserved. Attempting to mutate before recovery or through a non-adopted runtime must fail with zero writes.
 - Exercise explicit idempotent close() and context-manager exit. Close must permanently disable mutation and recovery-with-write-side-effects. A concurrent close must not release the OS lease while an operation is in flight: prevent new operations once closing begins and drain or explicitly refuse close until all protected operations reach their outer terminal marker. Constructor failure after lease acquisition must release the lease. Verify the runtime closes only its lease and does not close caller-owned LocalEventStore/state/scheduler/budget objects.
 - Migrate existing lifecycle callsites as part of T62, not as optional cleanup: update tests/runtime_harness.py and every shared fixture/helper to close runtimes deterministically; close the first runtime before constructing a same-process successor for the same database/cycle; close runtimes in test_cycle_runtime.py and test_runtime_durability.py before closing their stores; and close normally returned runtimes from tests/runtime_multiprocess.py::recover(). Abrupt-kill fixtures must intentionally skip cleanup only in the killed child. Add a suite-level check that no lease registration remains after normal test teardown.
-- Distinguish LocalEventStore connection/schema bootstrap (PRAGMAs and idempotent DDL, before CycleRuntime exists) from cycle-scoped writes. Assert the process lease is held before the first cycle operation prepare, owner mutation, evidence/journal event or checkpoint write; do not claim it protects earlier store bootstrap unless a separate database-open lock is added.\n- Repeat the exclusion assertion with two independent SQLite connections and a bounded timeout. Assert no worker/tool/network callback, no duplicate outer prepare, and no stale checkpoint overwrite.
+- Distinguish LocalEventStore connection/schema bootstrap (PRAGMAs and idempotent DDL, before CycleRuntime exists) from cycle-scoped writes. Assert the process lease is held before the first cycle operation prepare, owner mutation, evidence/journal event or checkpoint write; do not claim it protects earlier store bootstrap unless a separate database-open lock is added.
+- Repeat the exclusion assertion with two independent SQLite connections and a bounded timeout. Assert no worker/tool/network callback, no duplicate outer prepare, and no stale checkpoint overwrite.
 - Do not use FakeStore or a shared in-process mutex as a substitute for the cross-process lease.
 
 ## 6. Test implementation order
@@ -225,7 +226,8 @@ Every test uses a real temporary SQLite file, closes/reopens where indicated, an
 4. CycleRuntime adapter tests and no-external-replay spy.
 5. Preview/confirm transaction, stale-proposal, idempotency and multiprocess tests.
 6. Crash-boundary tests.
-7. Migrate all existing CycleRuntime construction sites to explicit close/context-manager lifecycle; update shared test fixtures and same-process successor tests before enabling the lease.\n8. Full existing suite and all new tests in CI.
+7. Migrate all existing CycleRuntime construction sites to explicit close/context-manager lifecycle; update shared test fixtures and same-process successor tests before enabling the lease.
+8. Full existing suite and all new tests in CI.
 
 ## 7. Non-negotiable assertions
 
@@ -251,4 +253,4 @@ No test code for these 62 C05 contract cases has been written. The verified pre-
 
 | Case | Test module | Existing source/owner under test |
 |---|---|---|
-| T62 | tests/test_runtime_process_lease.py | brain/cycle_runtime.py, brain/local_event_store.py; same-host process ownership, separate SQLite connections, fail-closed admission, process-death release and mandatory recovery before successor mutation |
+| T62 | tests/test_runtime_process_lease.py, tests/runtime_harness.py, tests/test_runtime_multiprocess.py, tests/test_cycle_runtime.py, tests/test_runtime_durability.py | brain/cycle_runtime.py, brain/local_event_store.py; same-host process ownership, canonical database identity, separate SQLite connections, fail-closed admission, process-death release, exception-safe construction, explicit close/context-manager lifecycle, existing caller migration and recovery-owner adoption before successor mutation |

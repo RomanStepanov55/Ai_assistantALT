@@ -246,7 +246,7 @@ Review the new T28 adapter fixtures and require a typed outcome policy. A pre-in
 
 ## 22. Twelfth review target — final C05 matrix and process-lease ordering
 
-The exact contract/test-plan target for this independent review is commit `8faac9c0c660a45fa7f88f6b2526e67ad42b5fe5` on `brain-v2`. This target includes the current T01–T62 matrix, the complete T49–T62 lock/lifecycle design, the tightened T28 adapter oracle for C05-SRC-35, the T62 lifecycle/caller migration, canonical SQLite file identity and recovery-owner adoption requirements. Review the current contract, test plan and source audit at this exact commit; do not use the historical `0126610` target or a stale T28 snapshot from `50f7b93`.
+The exact contract/test-plan target for this independent review is commit `cd520282a19cb18cbccff3da910e6de4469202b4` on `brain-v2`. This target includes the current T01–T62 matrix, the complete T49–T62 lock/lifecycle design, the tightened T28 adapter oracle for C05-SRC-35, the T62 lifecycle/caller migration, canonical SQLite file identity and recovery-owner adoption requirements. Review the current contract, test plan and source audit at this exact commit; do not use the historical `0126610` target or a stale T28 snapshot from `50f7b93`.
 
 Since the prior packet snapshot, the implementation plan explicitly requires:
 - T49: T62's runtime-lifetime process lease is already held before acquiring cycle_state → scheduler → budget owner/dependency locks and capturing compensation baselines.
@@ -277,3 +277,5 @@ These are design/source review requirements only. No C05 runtime/test implementa
 - **SRC-41 — validator/evidence owner identity:** verify CycleRuntime rejects a validator bound to an EvidenceStore other than runtime.evidence; EvidenceValidator.store cannot be rebound; recovery adoption rebuilds/adopts the validator against the exact restored EvidenceStore. Test that validation and checkpoint persistence cannot consult different evidence stores.
 
 - SRC-41 clarification: a supplied EvidenceValidator requires a non-None runtime EvidenceStore and `validator.store is runtime.evidence`; reject validator-without-evidence as well as a mismatched store. Recovery adoption must bind the validator to the adopted evidence object.
+
+- T62 source mapping now explicitly includes `brain/evidence_validator.py`; recovery-owner adoption tests must cover the validator's nested EvidenceStore binding, not only the top-level runtime evidence reference.

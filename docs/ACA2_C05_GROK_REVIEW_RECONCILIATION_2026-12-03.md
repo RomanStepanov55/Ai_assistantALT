@@ -224,7 +224,7 @@ The process ownership lease is a runtime-lifetime lease, not merely a per-method
 
 ## 18. Latest documentation snapshot — pending independent review (2026-12-04)
 
-The current C05 acceptance matrix and implementation plan contain T01–T62. Earlier sections above that refer to T01–T48 or T01–T53 are historical review snapshots and must not be read as describing the current matrix. The current contract/test-plan/source-audit review target is `brain-v2` commit `8faac9c0c660a45fa7f88f6b2526e67ad42b5fe5`; it includes the full T01–T62 matrix, T49–T62 lock/lifecycle requirements, the exact T28 adapter oracle for SRC-35, T62 caller migration, canonical file identity and recovery-owner adoption. Review all three current documents at this exact SHA. Earlier target `0126610` is historical and does not include these later T62 corrections:
+The current C05 acceptance matrix and implementation plan contain T01–T62. Earlier sections above that refer to T01–T48 or T01–T53 are historical review snapshots and must not be read as describing the current matrix. The current contract/test-plan/source-audit review target is `brain-v2` commit `cd520282a19cb18cbccff3da910e6de4469202b4`; it includes the full T01–T62 matrix, T49–T62 lock/lifecycle requirements, the exact T28 adapter oracle for SRC-35, T62 caller migration, canonical file identity and recovery-owner adoption. Review all three current documents at this exact SHA. Earlier target `0126610` is historical and does not include these later T62 corrections:
 
 `process_runtime_lease → cycle_state → scheduler → budget → SQLite`.
 
@@ -246,3 +246,5 @@ The plan now makes the foundational T62 lease slice a prerequisite for T49/T55/T
 The source audit identifies that CycleRuntime accepts independent `evidence` and `validator` objects without checking `validator.store is evidence`; EvidenceValidator.store is itself publicly rebindable. T61 now requires constructor identity validation, a read-only validator.store, and validator adoption/reconstruction when the recovered EvidenceStore is adopted. The independent reviewer must verify the zero-write mismatch path and a post-recovery ingestion/validation against the exact persisted evidence owner.
 
 SRC-41 was tightened to reject a validator supplied without a runtime EvidenceStore, in addition to mismatched `validator.store` identity. T61 must assert both constructor refusal paths before any write.
+
+T62's source mapping now includes `brain/evidence_validator.py`, because successful owner adoption must keep the validator bound to the exact restored evidence store.

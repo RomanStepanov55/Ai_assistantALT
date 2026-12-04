@@ -811,3 +811,8 @@ A further owner-graph review found CycleRuntime accepts `evidence` and `validato
 ### 2026-12-04 — C05-SRC-41 validator/evidence identity tightened
 
 Tightened the SRC-41 contract after checking EvidenceValidator.__init__(): if a validator is supplied, runtime.evidence must be non-None and `validator.store is runtime.evidence`; the validator's nested store reference must be immutable for the runtime lifetime. Recovery adoption must rebuild/adopt the validator against the exact restored EvidenceStore. T61 now includes validator-without-evidence and mismatched-store refusal cases, plus nested rebinding. Updated independent review target to `8faac9c0c660a45fa7f88f6b2526e67ad42b5fe5`; packet and reconciliation carry the new requirement. No runtime/test code changed; C05 remains NOT FROZEN; no DeepSeek task issued. `main` untouched.
+
+
+### 2026-12-04 — C05 T62 validator adoption mapping
+
+Completed the source mapping for SRC-41: `brain/evidence_validator.py` is now explicitly included in T62 because a resumed runtime must bind its validator to the exact recovered EvidenceStore. Refreshed the external review packet and reconciliation target to `cd520282a19cb18cbccff3da910e6de4469202b4`. No runtime or test code changed; C05 remains NOT FROZEN pending independent review; DeepSeek task remains on hold until this section is complete. `main` untouched.

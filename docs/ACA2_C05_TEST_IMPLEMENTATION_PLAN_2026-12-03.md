@@ -7,9 +7,9 @@ Parent: [C05 Recovery Integrity Contract](ACA2_C05_RECOVERY_INTEGRITY_CONTRACT_2
 
 ## 1. Purpose
 
-Translate the 61-case C05 acceptance matrix into an implementation-ready pytest structure. This plan is intentionally separate from runtime implementation. It can be independently reviewed before code changes begin.
+Translate the 62-case C05 acceptance matrix into an implementation-ready pytest structure. This plan is intentionally separate from runtime implementation. It can be independently reviewed before code changes begin.
 
-Baseline reference only: GitHub Actions run 3 reported **672 tests in 13.65s** on Python 3.12.16. This is not a result of this plan/review pass. Preserve that baseline and add the C05 tests; do not delete or weaken existing coverage.
+Test baseline: no verified repository-specific test count or successful full-suite run is established by this plan. A previously cited figure of 672 tests was later found not to be attributable to this repository and must not be used as its baseline. Before implementation is accepted, run the repository's required full suite (`python -m pytest tests/ -x -q`) in the actual checkout and record the commit, environment and result.
 
 ## 2. Proposed test-file ownership
 
@@ -242,7 +242,7 @@ DeepSeek's future task is to adversarially review this test implementation plan 
 
 ## 9. Status boundary
 
-No test code for these 62 C05 contract cases has been written. The current 672-test suite is a baseline only. C05 implementation remains blocked on independent review and contract freeze.
+No test code for these 62 C05 contract cases has been written. No repository-specific baseline test count is currently verified. C05 implementation remains blocked on independent review and contract freeze.
 
 
 ### T62 source ownership

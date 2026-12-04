@@ -204,7 +204,7 @@ Every test uses a real temporary SQLite file, closes/reopens where indicated, an
 | T58 | `tests/test_cycle_runtime.py`, `tests/test_result_commit_state_machine.py` | `brain/cycle_runtime.py`, `brain/result_ingestion.py`; acquire owner lease before outer operation prepare and hold through durable checkpoint and outer terminal marker |
 | T59 | `tests/test_cycle_runtime.py`, `tests/test_result_ingestion_compensation.py` | `brain/cycle_runtime.py`, `brain/result_ingestion.py`; locked revalidation of all ingestion preconditions and TOCTOU race injections |
 | T60 | `tests/test_task_orchestrator.py`, `tests/test_cycle_runtime.py` | `brain/task_orchestrator.py`, `brain/cycle_runtime.py`; one-time scheduler budget binding, read-only reference, existing runtime injection compatibility and post-initialization rebind refusal |
-| T61 | `tests/test_cycle_runtime.py`, `tests/test_result_commit_state_machine.py` | `brain/cycle_runtime.py`; read-only collaborator references, stable identity under lease and canonical budget resolution for scheduler-only/runtime-only construction |
+| T61 | `tests/test_cycle_runtime.py`, `tests/test_result_commit_state_machine.py` | `brain/cycle_runtime.py`, `brain/evidence_validator.py`; read-only collaborator references, stable identity under lease, validator.store identity and canonical budget resolution for scheduler-only/runtime-only construction |
 
 ### 5.11 Same-host multi-process runtime ownership — T62
 

@@ -246,7 +246,7 @@ DeepSeek's future task is to adversarially review this test implementation plan 
 
 ## 9. Status boundary
 
-No test code for these 62 C05 contract cases has been written. The verified pre-C05 repository baseline is 672 passing tests at commit `aaa07080e8c19273d52cddcfcc72f4fd1e702698` (GitHub Actions run 47273575486); this is not C05 coverage. C05 implementation remains blocked on independent review and contract freeze.
+No test code for these 62 C05 contract cases has been written. The latest verified pre-C05 repository baseline is 672 passing tests at commit `6cbccee5efddc7aea8c1060590eb99cd39197147` (GitHub Actions run 47289844185); later changes in this branch are documentation-only. This is not C05 coverage. C05 implementation remains blocked on independent review and contract freeze.
 
 
 ### T62 source ownership

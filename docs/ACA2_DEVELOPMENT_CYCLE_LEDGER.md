@@ -816,3 +816,8 @@ Tightened the SRC-41 contract after checking EvidenceValidator.__init__(): if a 
 ### 2026-12-04 — C05 T62 validator adoption mapping
 
 Completed the source mapping for SRC-41: `brain/evidence_validator.py` is now explicitly included in T62 because a resumed runtime must bind its validator to the exact recovered EvidenceStore. Refreshed the external review packet and reconciliation target to `cd520282a19cb18cbccff3da910e6de4469202b4`. No runtime or test code changed; C05 remains NOT FROZEN pending independent review; DeepSeek task remains on hold until this section is complete. `main` untouched.
+
+
+### 2026-12-04 — C05 review snapshot CI verification
+
+GitHub Actions run `47399608920` on `brain-v2` commit `ad24cf1a88d9cd4635582d9ad976cb3f3b782245` completed successfully: `python -m pytest tests/ -x -q` → **672 passed in 11.84s** (Python 3.12.16). Compared the subsequent review-documentation HEAD against the same source/test baseline: the six changed files are documentation only; no non-doc source or test files changed. This remains the repository baseline, not C05 T01–T62 coverage. Current independent review target is `cd520282a19cb18cbccff3da910e6de4469202b4`; the latest SRC-41 validator/evidence tightening is documentation-only after that target and is included in the review packet/reconciliation instructions. No C05 tests or runtime implementation exist; C05 remains NOT FROZEN. `main` untouched.

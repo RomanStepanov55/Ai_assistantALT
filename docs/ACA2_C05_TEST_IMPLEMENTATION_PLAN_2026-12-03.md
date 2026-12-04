@@ -18,7 +18,7 @@ These are proposed new test modules, not existing APIs:
 | Proposed test module | Contract cases | Primary responsibility |
 |---|---|---|
 | `tests/test_operation_journal_integrity.py` | T01–T05 | Operation row ↔ journal binding, request hash, kind, result digest, marker cardinality/order |
-| `tests/test_result_commit_state_machine.py`, `tests/test_cycle_runtime.py` | T06–T09, T25–T30, T42–T45, T49, T54–T62 | Compensation proof schema/owner coverage, retry parity, scheduler partial mutation, ingest_result-only outer/inner protocol linkage including actual adapter refusals before inner prepare, owner locks, process lease and external-truth boundary |
+| `tests/test_result_commit_state_machine.py`, `tests/test_cycle_runtime.py` | T06–T09, T25–T30, T42–T45, T49, T54–T61 | Compensation proof schema/owner coverage, retry parity, scheduler partial mutation, ingest_result-only outer/inner protocol linkage including actual adapter refusals before inner prepare, owner locks and external-truth boundary |
 | `tests/test_cognitive_state_manager.py` | T54 | Full cycle_state mutex coverage for all public mutators and observation APIs |
 | `tests/test_budget_manager.py` | T55 | Dedicated budget mutex, encapsulated usage/limits, direct concurrent mutation and lock-order checks |
 | `tests/test_task_orchestrator.py` | T57 | Scheduler configuration immutability and fixed budget binding during compensation lease |
